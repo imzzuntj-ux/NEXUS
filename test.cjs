@@ -6,7 +6,7 @@ const S=require('./sim')
 function run(g,n){for(let j=0;j<n&&!g.end;j++)S.tick(g)}
 test('equal distance, 4-player map and separate mine sites',()=>{
  const g=S.create(1080,0,0,[0,1,2,3])
- assert.equal(g.z,1.65);assert.equal(g.nodes.length,5)
+ assert.equal(g.z,2);assert.equal(g.nodes.length,5)
  for(let i=0;i<4;i++){
   assert.equal(S.dist(S.home(g,i),g.nodes[0]),S.dist(S.home(g,0),g.nodes[0]))
   assert.ok(S.land(g.mines[2*i].x,g.mines[2*i].y,g.z))
@@ -109,4 +109,28 @@ for(const count of [2,4])test(count+' player lobby, synchronized orders, slot li
   if(i<count-1)assert.equal(state.end,null)
   else assert.equal(state.end.w,0)
  }
+})
+test('continental spawns: same distances to nearby outposts, two mines and center',()=>{
+ const g=S.create(1080,0,0,[0,1,2,3])
+ const distances=g.p.map((_,i)=>{
+  const h=S.home(g,i)
+  return [...g.nodes,...g.mines].map(o=>S.dist(h,o)).sort((a,b)=>a-b)
+ })
+ for(const d of distances)assert.deepEqual(d,distances[0])
+ for(const n of [...g.nodes,...g.mines])assert.ok(S.land(n.x,n.y,g.z))
+})
+test('solar warning and impact are aligned to simulation ticks',()=>{
+ const g=S.create(1080,0)
+ const target=S.units(g,1)[0]
+ Object.assign(target,{x:0,y:0})
+ S.cmd(g,0,{k:'learn',j:0})
+ S.cmd(g,0,{k:'cast',j:0,x:0,y:0})
+ run(g,9)
+ assert.equal(target.h,155)
+ run(g,1)
+ assert.equal(target.h,55)
+ assert.ok(g.fx.some(f=>f.kind===0&&f.t===1))
+ run(g,10)
+ assert.equal(target.h,55)
+ assert.equal(g.zones.length,0)
 })

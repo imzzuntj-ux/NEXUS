@@ -56,11 +56,11 @@ const Sim=(()=>{
   g.a.push(o);return o
  }
  function create(duration=1080,ai=2,seed=0,civs=[0,1]){
-  const four=civs.length===4,z=four?1.65:1
+  const four=civs.length===4,z=four?2:1
   const g={t:0,a:[],p:[],uid:0,ai,seed,duration,z,fx:[],zones:[],logs:[],next:35,end:null,mines:[],
-   nodes:(four?[[0,0],[0,-355],[0,355],[-545,0],[545,0]]:[[0,0],[0,-236],[0,236]]).map(([x,y],j)=>({x,y,core:!j,own:-1,by:-1,v:0}))}
+   nodes:(four?[[0,0],[0,-428],[0,428],[-634,0],[634,0]]:[[0,0],[0,-236],[0,236]]).map(([x,y],j)=>({x,y,core:!j,own:-1,by:-1,v:0}))}
   civs.forEach((c,i)=>{
-   const d=i%2?1:-1,f=four?(i>=2?1:-1):d,x=d*(four?510:420),y=four?f*318:0
+   const d=i%2?1:-1,f=four?(i>=2?1:-1):d,x=d*(four?634:420),y=four?f*428:0
    g.p.push({c,age:0,xp:0,points:1,lv:[0,0,0,0,0],cool:[0,0,0,0,0],m:345,e:100,kills:0,core:0,q:[],wave:15,dragon:0})
    spawn(g,i,'hq',x,y)
    spawn(g,i,'mine',x-14*d,y-114*f)
@@ -150,14 +150,14 @@ const Sim=(()=>{
   p.m-=s[1]
  }
  const dt=.1
- function hit(g,i,o,n,from){
+ function hit(g,i,o,n,from,kind=from?.k){
   if(o.h<=0)return
   n*=o.guard||1
   const block=Math.min(o.shield||0,n)
   if(block)o.shield-=block
   o.h-=n-block;o.last=g.t
   if(o.h<=0){g.p[i].kills++;gain(g.p[i],mobile(o)?8:32)}
-  if(from)g.fx.push({t:g.t,x:from.x,y:from.y,u:o.x,v:o.y,i,dead:o.h<=0})
+  if(from)g.fx.push({t:g.t,x:from.x,y:from.y,u:o.x,v:o.y,i,kind,guard:!!block,dead:o.h<=0})
  }
  function move(g,o,x,y){
   if(!land(x,y,g.z))return
@@ -202,10 +202,10 @@ const Sim=(()=>{
    for(const o of t===16?enemies.slice(0,z.chain):enemies){
     const d=dist(z,o),mov=mobile(o)&&!o.immune&&!(o.pure>g.t)
     if(!z.done){
-     if(t===0)hit(g,i,o,(d<r*.52?100:55)*v,z)
-     if(t===5||t===10||t===15)hit(g,i,o,(t===5?65:55)*v,z)
+     if(t===0)hit(g,i,o,(d<r*.52?100:55)*v,z,t)
+     if(t===5||t===10||t===15)hit(g,i,o,(t===5?65:55)*v,z,t)
      if(t===15){o.mark=i;o.markEnd=g.t+8}
-     if(t===16){hit(g,i,o,(75+(o.mark===i&&o.markEnd>g.t?40:0))*v,from);from=o}
+     if(t===16){hit(g,i,o,(75+(o.mark===i&&o.markEnd>g.t?40:0))*v,from,16);from=o}
     }
     if(t===4)hit(g,i,o,12*dt*v)
     if(t===1)o.sight=.75
@@ -349,7 +349,7 @@ const Sim=(()=>{
  function tick(g){
   if(g.end)return
   g.t=Math.round((g.t+dt)*10)/10
-  g.fx=g.fx.filter(f=>g.t-f.t<.35)
+  g.fx=g.fx.filter(f=>g.t-f.t<.54)
   if(g.t>=g.next){
    const n=Math.floor(g.t/100)+g.seed
    g.drop={x:(n%2?137:-137)*g.z,y:(n%4<2?133:-133)*g.z,until:g.t+65,type:n%3}

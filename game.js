@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const field=$('field'),ctx=field.getContext('2d'),S=Sim,Y=Art.Y
-const colors=['#76e5ff','#ff927f','#d5a0ff','#91ffb5','#ffdc84'],ages=['정착','산업','첨단']
+const colors=['#76e5ff','#ff927f','#d5a0ff','#91ffb5','#ffdc84']
 let g=S.create(),me=0,home=true,online=false,paused=false,screenName='',zoom=1,cam={x:-420,y:0},sel=[],tab=0,build='',pointer={x:0,y:0},drag=null
 let squads={},rate=1,keys={},last=0,acc=0,muted=false,sound,toastTimer,revision='',endShown=false
 const world=(x,y)=>({x:cam.x+(x/innerWidth-.5)*field.width,y:cam.y+(y/innerHeight-.5)*field.height/Y})
@@ -50,7 +50,7 @@ const hot='qwerx'
 function setup(net=false){
  const civil=S.civs.map((v,j)=>'<button id="civ'+j+'" style="--accent:'+v[3]+'"><b>'+v[4]+'</b>'+v[0]+'</button>').join('')
  const network='<button class="primary" id="create">새 방 만들기</button><div class="row"><input id="room" maxlength="6" placeholder="방 코드"><button id="join">참가</button></div>'
- modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 대륙</option><option value="2">1 vs 1 · 군도</option></select>'+
+ modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 여명의 대륙</option><option value="2">1 vs 1 · 군도</option></select>'+
  (net?network:'<label>AI 난이도</label><select id="difficulty"><option value="1">쉬움</option><option value="2" selected>보통</option><option value="3">어려움</option></select><button class="primary" id="start">전투 시작　▶</button>')+
  '<button id="back">돌아가기</button>',net?'lobby':'setup')
  function choose(j){
@@ -165,11 +165,11 @@ function refresh(){
  if(hover>=0)$('tip').innerHTML=describe(hover)
  const item=g.logs[0],h=S.home(g,me)
  $('notice').textContent=p.out?'탈락 · 관전 중':h&&g.t-h.last<2?'본부 교전 중 · Space':item&&g.t-item.t<4?item.msg:''
- if(g.fx.some(f=>g.t-f.t<.12))soundFx(170,.13,.018)
+
  if(g.end&&!endShown)result()
 }
 function start(state,i,net){
- closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
+ previous=null;snapshotAt=performance.now();played.clear();closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
  size();base();army();skillBar();refresh();soundFx(830,.4)
  toast('F 전투 부대 선택  ·  미니맵 우클릭으로 거점 이동')
@@ -182,7 +182,8 @@ function menu(){
 function pause(){
  if(home||g.end)return
  paused=!online
- modal(online?'대전 진행 중':'일시 정지',`<button class="primary" id="resume">계속하기</button>`+(online?'<p>온라인 경기는 메뉴를 열어도 계속 진행됩니다.</p>':'<button id="speed">진행 속도 ×'+rate+'</button>')+'<button id="how">플레이 가이드</button><button id="quit">경기 포기</button>','pause')
+ modal(online?'대전 진행 중':'일시 정지',`<button class="primary" id="resume">계속하기</button>`+(online?'<p>온라인 경기는 메뉴를 열어도 계속 진행됩니다.</p>':'<button id="speed">진행 속도 ×'+rate+'</button>')+'<button id="effects">이펙트 · '+(compact?'간소화':'기본')+'</button><button id="how">플레이 가이드</button><button id="quit">경기 포기</button>','pause')
+ $('effects').onclick=()=>{compact=!compact;pause()}
  $('resume').onclick=closeModal;$('how').onclick=guide
  if(!online)$('speed').onclick=()=>{rate=rate===4?1:rate*2;pause()}
  $('quit').onclick=()=>{
@@ -217,6 +218,38 @@ function labels(){
  ns.forEach(o=>point(o,6,colors[o.own]||colors[4]))
  m.strokeStyle='white';m.lineWidth=2;m.strokeRect(180+(cam.x-field.width/2)*.28/g.z,78+(cam.y-field.height/2/Y)*.19/g.z,field.width*.28/g.z,field.height/Y*.19/g.z)
 }
+// Smooth motion between authoritative snapshots; keep command coordinates unchanged.
+let previous=null,snapshotAt=0,compact=false
+const played=new Map()
+function audioEvents(t){
+ const play=(id,x,y,notes)=>{
+  if(played.has(id))return
+  played.set(id,t)
+  if(muted||!sound||Math.abs(x-cam.x)>field.width*.55||Math.abs(y-cam.y)*Y>field.height*.55)return
+  notes.forEach(([f,to,len,delay=0,volume=.04])=>{
+   const a=sound.createOscillator(),v=sound.createGain(),time=sound.currentTime+delay
+   a.type=f<200?'sine':'triangle'
+   a.frequency.setValueAtTime(f,time);a.frequency.exponentialRampToValueAtTime(to,time+len)
+   v.gain.setValueAtTime(.0001,time);v.gain.linearRampToValueAtTime(volume,time+.015)
+   v.gain.exponentialRampToValueAtTime(.0001,time+len)
+   a.connect(v);v.connect(sound.destination);a.start(time);a.stop(time+len)
+  })
+ }
+ for(const z of g.zones){
+  const id=z.i+'-'+z.type+'-'+z.start
+  const chords=[[[392,784,.42],[587,880,.48,.1]],[[220,110,.63],[440,660,.39,.1]],[[523,659,.38],[784,988,.4,.14]],[[155,311,.32],[587,147,.41,.05]]]
+  const notes=chords[Math.floor(z.type/5)]
+  if(z.type%5===4)notes.push([146,47,1.2,.04,.1],[880,1320,1,.24])
+  play(id,z.x,z.y,notes)
+  if((z.type===0||z.type===16)&&z.done)play('strike'+id,z.x,z.y,[[185,43,.38,0,.1],[1220,156,.22]])
+ }
+ for(const p of g.p){
+  if(p.evolved&&g.t-p.evolved<.5)play('age'+p.age+'-'+p.evolved,cam.x,cam.y,[[392,392,.36],[494,494,.4,.12],[784,784,.61,.23]])
+ }
+ const f=g.fx.find(o=>o.dead)||g.fx[0]
+ if(f)play('hit'+Math.floor(f.t*6),f.u,f.v,f.dead?[[142,32,.42,0,.09]]:[[320,88,.11,0,.016]])
+ for(const [id,at] of played)if(t-at>25000)played.delete(id)
+}
 function frame(t){
  const dt=Math.min((t-last)/1000,.25);last=t
  if(!home&&!paused&&!g.end){
@@ -227,7 +260,17 @@ function frame(t){
   if(dx||dy)focusAt({x:cam.x+dx*dt*420/zoom,y:cam.y+dy*dt*520/zoom})
  }
  Art.start(ctx,cam.x,cam.y,field.width,field.height,t/1000,g)
- Art.paint(g,sel,aim>=0?{...world(pointer.x,pointer.y),r:S.radius(mine(),aim)}:build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home)
+ const blend=S.clamp((t-snapshotAt)/100,0,1)
+ let scene=g
+ if(online&&previous&&!g.end){
+  scene={...g,a:g.a.map(o=>{
+   const a=previous.get(o.id)
+   if(!a||!S.specs[o.k][4])return o
+   return {...o,x:a.x+(o.x-a.x)*blend,y:a.y+(o.y-a.y)*blend}
+  })}
+ }
+ if(!home&&!paused)audioEvents(t)
+ Art.paint(scene,sel,aim>=0?{...world(pointer.x,pointer.y),r:S.radius(mine(),aim)}:build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
  if(!home)labels()
  requestAnimationFrame(frame)
 }
@@ -357,10 +400,11 @@ async function connect(action){
   const data=await request(action,{code,c:choice,count:+$('count').value})
   if(screenName!=='lobby'){request('leave',data).catch(()=>{});return}
   session=data
+  if(data.count===4)Art.prepare({z:2})
   modal('상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.code);toast('코드 복사 완료')}catch{toast('코드를 직접 선택해 복사하세요')}}
   $('cancel').onclick=menu
-  const channel=stream=new EventSource('/api/events?'+new URLSearchParams(data))
+  const channel=stream=new EventSource('/api/events?'+new URLSearchParams({code:data.code,token:data.token}))
   let retry
   channel.onerror=()=>{
    if(stream!==channel||g.end)return
@@ -377,7 +421,7 @@ async function connect(action){
    }
    if(state.expired){menu();toast('대기 시간이 만료되었습니다');return}
    if(home)start(state,data.i,true)
-   else g=state
+   else {previous=new Map(g.a.map(o=>[o.id,o]));snapshotAt=performance.now();g=state}
    if(g.end){channel.close();refresh()}
   }
  }catch(e){toast(e.message);if($('create'))$('create').disabled=$('join').disabled=false}

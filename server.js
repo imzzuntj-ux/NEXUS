@@ -1,6 +1,12 @@
 'use strict'
 const http=require('node:http'),fs=require('node:fs'),crypto=require('node:crypto'),S=require('./sim')
 const rooms=new Map()
+// Clients need positions and public status, not internal AI targets or combat accumulators.
+const internal=new Set(['wave','guard','speed','prod','sight','immune','pure','cd','target','mark','until','chain','haste'])
+function snapshot(key,value){
+ if(internal.has(key)&&!(key==='until'&&this.type!=null))return undefined
+ return typeof value==='number'?Math.round(value*1000)/1000:value
+}
 const random=n=>crypto.randomBytes(n).toString('hex').toUpperCase()
 const assets=new Map(['index.html','game.js','sim.js','art.js','style.css'].map(path=>['/'+path,fs.readFileSync(__dirname+'/'+path)]))
 const server=http.createServer(async(req,res)=>{
@@ -13,8 +19,9 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true})
+  if(key==='/health')return answer({ok:true,version:'0.3.0'})
   if(assets.has(key)){
+   res.setHeader('Cache-Control','no-cache')
    res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css'})[key.split('.')[1]]+'; charset=utf-8')
    return res.end(assets.get(key))
   }
@@ -31,14 +38,14 @@ const server=http.createServer(async(req,res)=>{
    while(rooms.has(code))code=random(3)
    const token=random(18)
    rooms.set(code,{count:data.count,civs:[data.c],tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0,0,0]})
-   return answer({code,token,i:0})
+   return answer({code,token,i:0,count:data.count})
   }
   const {code,token,order}=data,r=rooms.get(code)
   if(!r)return fail('방을 찾을 수 없습니다',404)
   if(key==='/api/join'){
    if(r.g||r.tokens.length>=r.count)return fail('이미 시작한 경기입니다')
    const id=random(18);r.civs.push(data.c);r.tokens.push(id);r.last.push(Date.now())
-   return answer({code,token:id,i:r.tokens.length-1})
+   return answer({code,token:id,i:r.tokens.length-1,count:r.count})
   }
   const i=r.tokens.indexOf(token)
   if(i<0)return fail('참가 정보가 일치하지 않습니다',403)
@@ -73,7 +80,10 @@ setInterval(()=>{
   r.orders=[0,0,0,0]
   if(!r.g){
    if(now-r.birth>600000||r.last.some((v,i)=>!r.streams[i]&&now-v>15000)){remove(code,r);continue}
-   for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count})+'\n\n')
+   if(!r.sent||now-r.sent>=900||r.size!==r.civs.length){
+    r.sent=now;r.size=r.civs.length
+    for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count})+'\n\n')
+   }
    continue
   }
   if(!r.g.end){
@@ -82,7 +92,7 @@ setInterval(()=>{
   }
   if(r.g.end)r.done??=now
   if(now-r.done>25000){remove(code,r);continue}
-  const frame='data: '+JSON.stringify(r.g)+'\n\n'
+  const frame='data: '+JSON.stringify(r.g,snapshot)+'\n\n'
   for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write(frame)
  }
 },100).unref()
