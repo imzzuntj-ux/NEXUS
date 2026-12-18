@@ -1,31 +1,36 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NEXUS · 군도 전선</title><link rel="stylesheet" href="style.css"></head>
+<title>NEXUS · 문명의 여명</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <canvas id="field"></canvas><div id="labels"></div><div id="selectBox" hidden></div>
 <div id="home">
  <main>
- <div class="over"><i></i> ARCHIPELAGO <span>/</span> RTS</div>
+ <div class="over"><i></i> CIVILIZATIONS <span>/</span> RTS</div>
  <canvas id="logo" width="502" height="88" aria-label="NEXUS"></canvas>
- <div class="sub">군 도 전 선</div>
+ <div class="sub">문 명 의 여 명</div>
  <nav>
  <button class="primary" id="single"><b>▶</b>싱글 플레이<small>AI 대전</small></button>
- <button id="multi"><b>⚑</b>멀티플레이<small>1 vs 1</small></button>
+ <button id="multi"><b>⚑</b>멀티플레이<small>2인 · 4인</small></button>
  <button id="guide"><b>☷</b>플레이 가이드</button>
  </nav>
  </main>
- <footer><span> NEXUS　 /　 v0.1.0 </span><span>01　 ━━━　에메랄드 군도</span></footer>
+ <footer><span> NEXUS　 /　 v0.2.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
 </div>
 <section id="hud" hidden>
  <div id="stats" class="panel"></div>
  <button id="score" class="panel"></button>
  <div id="notice"></div>
  <div id="obj" class="panel"></div>
- <div id="miniWrap" class="panel"><canvas id="mini" width="360" height="156"></canvas><div class="row"><button id="base">본부 H</button><button id="all">전투 부대 F</button></div></div>
- <div id="dock" class="panel">
-  <div id="tabs" class="row"></div><div id="actions"></div><div id="desc"></div>
+ <div id="miniWrap" class="panel"><canvas id="mini" width="360" height="156"></canvas><div class="row"><button id="base">본부 Space</button><button id="all">전투 부대 F</button></div></div>
+ <div id="powers" class="panel">
+  <div id="evolution"><span id="era"></span><div id="track"><div id="meter"></div></div><button id="evolve" hidden>진화 ↑</button></div>
+  <div id="bar"></div><button id="skills" title="문명 능력 K"><span id="points"></span></button>
+  <div id="tip" class="panel" hidden></div>
  </div>
- <div id="info" class="panel"></div>
+ <div id="detail" class="panel" hidden></div>
+ <div id="orders" class="panel"><div id="queue"></div><div class="row"><button id="build">건설 B</button><button id="train">생산 P</button></div>
+ <div id="tray" class="panel" hidden><div id="actions"></div><div id="desc"></div></div>
+ </div>
 </section>
 <aside><button id="audio" title="소리 전환">♫</button><button id="full" title="전체 화면">⛶</button><button id="pause" title="메뉴" hidden>Ⅱ</button></aside>
 <div id="overlay" hidden><article id="modal"></article></div>

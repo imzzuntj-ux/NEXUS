@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const field=$('field'),ctx=field.getContext('2d'),S=Sim,Y=Art.Y
-const colors=['#76e5ff','#ff927f','#ffdc84'],ages=['정착','산업','첨단']
+const colors=['#76e5ff','#ff927f','#d5a0ff','#91ffb5','#ffdc84'],ages=['정착','산업','첨단']
 let g=S.create(),me=0,home=true,online=false,paused=false,screenName='',zoom=1,cam={x:-420,y:0},sel=[],tab=0,build='',pointer={x:0,y:0},drag=null
 let squads={},rate=1,keys={},last=0,acc=0,muted=false,sound,toastTimer,revision='',endShown=false
 const world=(x,y)=>({x:cam.x+(x/innerWidth-.5)*field.width,y:cam.y+(y/innerHeight-.5)*field.height/Y})
@@ -14,7 +14,7 @@ function size(){
  if(home)cam={x:-420-.215*field.width,y:-24}
 }
 onresize=size;size()
-function focusAt(o){cam={x:S.clamp(o.x,-540,540),y:S.clamp(o.y,-318,318)}}
+function focusAt(o){cam={x:S.clamp(o.x,-540*g.z,540*g.z),y:S.clamp(o.y,-335*g.z,335*g.z)}}
 function soundFx(f=570,d=.09,vol=.032){
  if(muted||!sound)return
  let a=sound.createOscillator(),v=sound.createGain(),t=sound.currentTime
@@ -45,34 +45,140 @@ function modal(t,body,name){
  $('overlay').hidden=false;$('modal').innerHTML='<h2>'+t+'</h2>'+body
 }
 function closeModal(){screenName='';$('overlay').hidden=true;paused=false;last=performance.now()}
-function setup(){
- modal('싱글 플레이',`<label>AI 난이도</label><select id="difficulty"><option value="1">쉬움</option><option value="2" selected>보통</option><option value="3">어려움</option></select>
- <label>경기 시간</label><select id="duration"><option value="600">속전속결 · 10분</option><option value="1500" selected>표준 · 25분</option><option value="1800">장기전 · 30분</option></select>
- <p>전투 부대로 거점을 점령하세요. 상대 본부를 파괴하거나 후반에 중앙 코어를 누적 90초간 단독 점령하면 승리합니다.</p>
- <button class="primary" id="start">전투 시작　▶</button><button id="back">돌아가기</button>`,'setup')
- $('start').onclick=()=>start(S.create(+$('duration').value,+$('difficulty').value,Math.floor(Math.random()*100)),0,false)
+let choice=0,aim=-1,hover=-1,edgeX=0,edgeY=0
+const hot='qwerx'
+function setup(net=false){
+ const civil=S.civs.map((v,j)=>'<button id="civ'+j+'" style="--accent:'+v[3]+'"><b>'+v[4]+'</b>'+v[0]+'</button>').join('')
+ const network='<button class="primary" id="create">새 방 만들기</button><div class="row"><input id="room" maxlength="6" placeholder="방 코드"><button id="join">참가</button></div>'
+ modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 대륙</option><option value="2">1 vs 1 · 군도</option></select>'+
+ (net?network:'<label>AI 난이도</label><select id="difficulty"><option value="1">쉬움</option><option value="2" selected>보통</option><option value="3">어려움</option></select><button class="primary" id="start">전투 시작　▶</button>')+
+ '<button id="back">돌아가기</button>',net?'lobby':'setup')
+ function choose(j){
+  choice=j
+  S.civs.forEach((v,l)=>$('civ'+l).className=j===l?'chosen':'')
+  const a=S.civs[j]
+  $('perk').innerHTML='<b>'+a[1]+'</b>　'+a[2]+'<br>'+S.skills[j].map(s=>s[0]).join(' · ')
+ }
+ S.civs.forEach((v,j)=>$('civ'+j).onclick=()=>choose(j));choose(choice)
  $('back').onclick=closeModal
+ if(net){
+  $('create').onclick=()=>connect('create');$('join').onclick=()=>connect('join')
+  $('room').onkeydown=e=>{if(e.key==='Enter')$('join').click()}
+ }else $('start').onclick=()=>start(S.create(1080,+$('difficulty').value,Math.floor(Math.random()*100),Array.from({length:+$('count').value},(_,i)=>(i+choice)%4)),0,false)
 }
-$('single').onclick=setup
+$('single').onclick=()=>setup()
+function guide(){
+ modal('플레이 가이드',`<p><b>첫 명령</b><br>일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.</p>
+ <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. Q W E R X 또는 아이콘으로 선택하고 전장을 클릭해 사용합니다. 우클릭은 취소입니다. 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
+ <p><b>조작</b><br>드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+숫자 부대 지정 · 숫자 호출 · K 스킬 정보 · Space 본부 · 화면 가장자리/방향키/가운데 드래그 이동 · 휠 확대</p>
+ <p><b>승리</b><br>상대 본부를 모두 파괴하거나 마지막 6분 동안 중앙 코어를 단독 점령해 90초를 누적하세요. 중립 거점 점령에는 6.5초가 필요합니다. 외곽 거점은 골드를 줍니다. 18분 후에는 동기화 시간, 경험치 순으로 승자를 정합니다.</p><button id="back">돌아가기</button>`,'guide')
+ $('back').onclick=home?closeModal:pause
+}
+$('guide').onclick=guide
+function result(){
+ endShown=true
+ const w=g.end.w
+ modal(w<0?'무승부':w===me?'승리':'패배',(w>=0?'<b>'+S.names[w]+' · '+S.civs[g.p[w].c][0]+' 승리</b>':'')+'<p>'+g.end.why+' · '+clock(g.t)+'</p>'+g.p.map((p,i)=>'<p style="color:'+colors[i]+'">'+S.names[i]+'　'+S.civs[p.c][0]+'　'+S.ages[p.age]+'　'+Math.floor(p.xp)+' XP　'+Math.floor(p.core)+'초</p>').join('')+'<button id="exit">메인으로</button>','result')
+ $('exit').onclick=menu;soundFx(w===me?950:160,.7)
+}
+function base(){const h=S.home(g,me);if(h)focusAt({x:h.x*.81,y:h.y*.88+15})}
+function cancel(){
+ aim=-1;build='';tab=-1;$('tray').hidden=true;$('detail').hidden=true
+ $('tip').hidden=true;hover=-1;field.style.cursor='crosshair'
+}
+function setTab(n){
+ const same=tab===n;cancel();if(same)return
+ tab=n;$('tray').hidden=false;$('actions').innerHTML=''
+ for(const k of n?S.builds:S.troops){
+  const s=S.specs[k],b=document.createElement('button');b.id='a_'+k
+  b.innerHTML='<canvas width="72" height="60"></canvas>'+s[0]+'<small>♦ '+s[1]+'</small>'
+  Art.icon(b.firstChild,k,me)
+  b.onmouseenter=()=>{$('desc').textContent=s[8]+' · '+s[7]+'초　'+(S.can(g,me,k)||'')}
+  b.onmouseleave=()=>{$('desc').textContent=n?'시설 선택 후 빈 땅 클릭':'버튼을 누르면 생산을 예약합니다'}
+  b.onclick=()=>{
+   const err=S.can(g,me,k);if(err)return toast(err)
+   if(n){cancel();build=k;toast('시설 주변에 좌클릭 · 우클릭 취소')}
+   else if(send({k}))toast(s[0]+' 생산 예약')
+  }
+  $('actions').append(b);b.onmouseleave()
+ }
+}
+$('build').onclick=()=>setTab(1);$('train').onclick=()=>setTab(0)
+$('evolve').onclick=()=>send({k:'age'})
+function describe(j){
+ const p=mine(),s=S.skills[p.c][j],l=p.lv[j],cap=S.maxRank(p,j)
+ const status=!cap?'제국 시대 필요':l===cap?(l===(j===4?2:3)?'최대 레벨':'다음 시대에 강화'):(l?'강화 가능':'해금 가능')
+ return '<b>'+hot[j].toUpperCase()+'　'+s[0]+'</b>　Lv.'+l+' / '+(j===4?2:3)+'<br>'+s[4]+(l>1?' · '+([1,3,6,8,11,13,17,18,19].includes(5*p.c+j)?'지속':'효과')+' ×'+(1+.25*(l-1)):'')+'<br>⚡ '+S.costs[j]+'　·　'+(l?S.cd(p,j):s[1]).toFixed(1)+'초　·　'+status+
+ (l&&l<(j===4?2:3)?'<br>다음 레벨　효과 또는 지속 +25%p · 기본 대기 −10%p':'')
+}
+function detail(){
+ const was=$('detail').hidden;cancel()
+ if(!was)return
+ const a=S.civs[mine().c]
+ $('detail').hidden=false;$('detail').innerHTML='<button id="shut">×</button><b>'+a[0]+' · '+a[1]+'</b><p>'+a[2]+'</p>'+S.skills[mine().c].map((s,j)=>'<p>'+describe(j)+'</p>').join('')
+ $('shut').onclick=cancel
+}
+$('skills').onclick=detail
+function use(j){
+ if(mine().out)return
+ const p=mine()
+ if(!p.lv[j])return toast(S.maxRank(p,j)?'스킬 위 + 버튼으로 해금하세요':'제국 시대부터 궁극기 해금 가능')
+ if(p.cool[j]>0||p.e<S.costs[j])return toast('재사용 대기 또는 에너지 부족')
+ const same=aim===j;cancel()
+ if(same)return
+ if(p.c===0&&j===3||p.c===3&&j===4){send({k:'cast',j});return}
+ aim=j;toast('대상 위치 클릭 · 우클릭 취소')
+}
+function skillBar(){
+ cancel()
+ $('bar').innerHTML=''
+ const a=S.civs[mine().c]
+ $('bar').style.setProperty('--accent',a[3])
+ for(let j=0;j<5;j++){
+  const el=document.createElement('div')
+  el.innerHTML='<button id="up'+j+'" class="plus" aria-label="해금 또는 강화">+</button><button id="key'+j+'" class="ability" aria-label="'+S.skills[mine().c][j][0]+'"><span>'+a[5][j]+'</span><em id="cool'+j+'"></em><small>'+hot[j].toUpperCase()+'</small></button><div id="rank'+j+'"></div>'
+  $('bar').append(el)
+  $('up'+j).onclick=()=>{send({k:'learn',j});soundFx(840)}
+  $('key'+j).onclick=()=>use(j)
+  el.onmouseenter=()=>{hover=j;setTimeout(()=>{if(hover===j){$('tip').innerHTML=describe(j);$('tip').hidden=false}},200)}
+  el.onmouseleave=()=>{hover=-1;$('tip').hidden=true}
+ }
+}
+function refresh(){
+ const p=mine(),a=S.civs[p.c],next=S.xp[p.age+1],left=g.duration*2/3-g.t
+ sel=sel.filter(id=>g.a.some(o=>o.id===id))
+ $('stats').innerHTML='<span style="color:'+colors[me]+'">'+a[0]+'</span><span style="color:#ffd569">♦ '+Math.floor(p.m)+'</span><span style="color:#77efff">ϟ '+Math.floor(p.e)+'</span>'
+ $('score').textContent=clock(g.duration-g.t)+(rate>1?' ×'+rate:'')+'　'+(left>0?'코어 개방 '+clock(left):'코어 '+Math.floor(p.core)+' / 90초')
+ $('era').textContent=S.ages[p.age]+' 시대　'+Math.floor(p.xp)+(next?' / '+next:'')+' XP'
+ $('meter').style.width=(next?Math.min(100,100*(p.xp-S.xp[p.age])/(next-S.xp[p.age])):100)+'%'
+ $('evolve').hidden=!next||p.xp<next||p.out
+ $('obj').innerHTML=g.p.map((q,i)=>'<div style="color:'+colors[i]+'">'+(i===me?'◆ ':'● ')+S.civs[q.c][0]+'　'+(q.out?'탈락':S.ages[q.age]+(left<=0?' '+Math.floor(q.core)+'초':''))+'</div>').join('')
+ $('points').textContent=p.points?'SP '+p.points:'K'
+ $('queue').textContent=p.out?'관전 중':p.q.length?S.specs[p.q[0].k][0]+' 생산 중 · '+p.q.length+'기':sel.length?sel.length+' 선택':''
+ for(let j=0;j<5;j++){
+  const l=p.lv[j]
+  $('up'+j).hidden=!p.points||l>=S.maxRank(p,j)||p.out
+  $('key'+j).className='ability '+(!l?'locked':aim===j?'armed':p.e<S.costs[j]?'low':'')
+  $('cool'+j).textContent=p.cool[j]?Math.ceil(p.cool[j]):''
+  $('rank'+j).textContent='●'.repeat(l)+'○'.repeat((j===4?2:3)-l)
+ }
+ if(hover>=0)$('tip').innerHTML=describe(hover)
+ const item=g.logs[0],h=S.home(g,me)
+ $('notice').textContent=p.out?'탈락 · 관전 중':h&&g.t-h.last<2?'본부 교전 중 · Space':item&&g.t-item.t<4?item.msg:''
+ if(g.fx.some(f=>g.t-f.t<.12))soundFx(170,.13,.018)
+ if(g.end&&!endShown)result()
+}
 function start(state,i,net){
  closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
- size();base();army();setTab(0);refresh();soundFx(830,.4)
+ size();base();army();skillBar();refresh();soundFx(830,.4)
  toast('F 전투 부대 선택  ·  미니맵 우클릭으로 거점 이동')
 }
 function menu(){
  if(online||session)leave()
- closeModal();home=true;online=false;g=S.create();sel=[];build='';$('labels').innerHTML='';$('toast').hidden=true
+ cancel();closeModal();home=true;online=false;g=S.create();sel=[];build='';$('labels').innerHTML='';$('toast').hidden=true
  $('home').hidden=false;$('hud').hidden=true;$('pause').hidden=true;size()
 }
-function guide(){
- modal('플레이 가이드',`<p><b>첫 1분</b><br>드론은 자동으로 채굴을 시작합니다. F로 전투 부대를 선택하고 미니맵의 거점을 우클릭하세요. 연구소 건설 후 시대를 발전시키고 조립 공장에서 중장갑을 해금하세요.</p>
- <p><b>조작</b><br>좌클릭·드래그로 선택하고 우클릭으로 이동, 공격, 채굴을 지시합니다. Shift로 추가 선택합니다. Ctrl + 숫자로 부대를 저장하고 숫자로 불러옵니다. 드론은 멀리 있는 두 안쪽 광맥에서 합금을 더 많이 채굴합니다.<br>WASD 또는 가운데 버튼 드래그로 화면 이동, 휠로 확대, H로 본부, Space로 중앙에 이동합니다. Q·E·R로 생산·건설·연구를 전환합니다. Esc는 취소 또는 메뉴입니다.</p>
- <p><b>거점과 보급</b><br>전투 기체가 단독으로 6.5초 머물면 거점을 점령합니다. 북부는 합금, 남부는 에너지, 중앙은 더 많은 점수를 줍니다. 노란 보급 지점에 먼저 도착하면 자원이나 수리 보너스를 받습니다.</p>
- <p><b>승리</b><br>상대 본부 파괴 또는 경기 마지막 ⅓ 구간에 중앙에서 단독 점령 90초 누적. 시간 종료 시 거점 점수와 격파 점수의 합으로 결정합니다.</p><button id="back">돌아가기</button>`,'guide')
- $('back').onclick=home?closeModal:pause
-}
-$('guide').onclick=guide
 function pause(){
  if(home||g.end)return
  paused=!online
@@ -85,107 +191,55 @@ function pause(){
  }
 }
 $('pause').onclick=pause
-function result(){
- endShown=true;const p=mine(),win=g.end.w===me
- modal(g.end.w<0?'무승부':win?'승리':'패배',`<p>${g.end.why} · ${clock(g.t)}</p><p>최종 점수　<b>${Math.floor(p.score)} 대 ${Math.floor(g.p[1-me].score)}</b><br>격파 수　${p.kills}<br>코어 동기화　${Math.floor(p.core)}초</p><button class="primary" id="exit">메인으로</button>`,'result')
- $('exit').onclick=menu;soundFx(win?960:180,.8)
-}
-function base(){focusAt({x:me?277:-277,y:27})}
-function army(){build='';sel=g.a.filter(o=>o.i===me&&S.troops.includes(o.k)&&o.k!=='bot').map(o=>o.id);if(!sel.length)toast('전투 기체가 없습니다')}
-$('base').onclick=base;$('all').onclick=army;$('score').onclick=()=>focusAt(g.nodes[1])
+function army(){cancel();sel=g.a.filter(o=>o.i===me&&S.troops.includes(o.k)&&o.k!=='bot').map(o=>o.id);if(!sel.length)toast('전투 기체가 없습니다')}
+$('base').onclick=base;$('all').onclick=army;$('score').onclick=()=>focusAt(g.nodes[0])
 function send(order){
  if(online){request('order',{...session,order}).catch(e=>toast(e.message));return true}
  const error=S.cmd(g,me,order);if(error)toast(error)
  return !error
 }
-const groups=[S.troops,S.builds,S.tech]
-function setTab(n){
- tab=n;build='';$('tabs').innerHTML='';$('actions').innerHTML=''
- ;['생산  Q','건설  E','연구  R'].forEach((t,j)=>{
-  const b=document.createElement('button');b.textContent=t;b.className=j===tab?'on':'';b.onclick=()=>setTab(j);$('tabs').append(b)
- })
- for(const k of groups[n]){
-  const s=S.specs[k],b=document.createElement('button');b.id='a_'+k
-  b.innerHTML=(n===2?'<b>'+['↑','✦','»','◇'][S.tech.indexOf(k)]+'</b>':'<canvas width="72" height="60"></canvas>')+s[0]+'<small>♦ '+s[1]+'　<em>ϟ '+s[2]+'</em></small>'
-  if(n!==2)Art.icon(b.firstChild,k,me)
-  b.onmouseenter=()=>{const err=S.can(g,me,k);$('desc').innerHTML=s[8]+' · '+s[7]+'초'+(err?'　<b>'+err+'</b>':'')}
-  b.onmouseleave=hint
-  b.onclick=()=>{
-   const err=S.can(g,me,k)
-   if(err)return toast(err)
-   if(n===1){build=k;hint();return}
-   if(send({k}))toast(s[0]+(n===2?' 연구 시작':' 생산 예약'))
-  }
-  $('actions').append(b)
- }
- hint()
-}
-function hint(){
- $('desc').textContent=build?'빈 땅 좌클릭으로 배치 · 우클릭 취소':[
- '좌클릭·드래그 선택　 /　 우클릭 이동·공격·채굴',
- '건물을 선택하고 아군 시설 주변에 배치하세요',
- '연구소에서 기술을 개발하세요 · 시대 발전 2단계'][tab]
-}
-
-function refresh(){
- const p=mine(),a=S.stat(g,me),other=g.p[1-me]
- sel=sel.filter(id=>g.a.some(o=>o.id===id))
- const n=g.a.filter(o=>o.i===me&&o.ore!=null&&S.dist(o,S.mines[o.ore])<40).reduce((v,o)=>v+(o.ore%3===2?1.8:.85)*a.factor,0)
- $('stats').innerHTML=`<span title="합금"><i></i>${Math.floor(p.m)} <small>+${(a.m+n).toFixed(1)}</small></span><span title="에너지"><i></i>${Math.floor(p.e)} <small>+${a.e.toFixed(1)}</small></span><span title="인구">♟ ${a.pop}/${a.cap}</span>`
- $('score').innerHTML=`<span style="color:${colors[me]}">나 ${Math.floor(p.score)}</span> ${clock(g.duration-g.t)}${rate>1?' ×'+rate:''} <span style="color:${colors[1-me]}">${Math.floor(other.score)} 적</span>`
- const left=g.duration*2/3-g.t
- $('obj').innerHTML=`<strong>${ages[p.age]} 시대</strong>　${online?'1 vs 1':'AI '+['','쉬움','보통','어려움'][g.ai]}<br>${left>0?'코어 개방까지 '+clock(left):'코어 '+Math.floor(p.core)+' / 90초 · 적 '+Math.floor(other.core)+'초'}<br>거점 ${g.nodes.filter(z=>z.own===me).length} / 3　·　격파 ${p.kills}`+(g.drop?`<button id="drop">◆ ${['합금','에너지','수리'][g.drop.type]} 보급 ${clock(g.drop.until-g.t)} ↗</button>`:'')
- if(g.drop)$('drop').onpointerdown=()=>focusAt(g.drop)
- let item=g.logs[0]
- $('notice').textContent=item&&g.t-item.t<4?item.msg:g.fx.some(f=>f.i!==me&&!f.heal&&Math.abs(f.u-(me?420:-420))<55&&Math.abs(f.v)<55)?'본부 교전 중 · H로 이동':''
- const active=g.a.find(o=>sel.includes(o.id)),time=t=>Math.ceil(t)+'초'
- const title=sel.length>1?sel.length+'기 선택':active?S.specs[active.k][0]+' · '+Math.ceil(active.h)+' HP':'선택 없음'
- const task=p.q[0],rs=p.research
- $('info').innerHTML='<strong>'+title+'</strong><br>'+(active?.build?'건설 중 '+time(active.build):task?'생산 '+S.specs[task.k][0]+' '+(a.pop>=a.cap?'인구 부족':time(task.left/(a.count('bay')?1.4:1)))+' ('+p.q.length+')':'생산 대기 중')+'<br><mark>'+(rs?S.specs[rs.k][0]+' '+(a.count('lab')?time(rs.left):'연구소 필요'):'연구 대기 중')+'</mark><br><button id="halt">정지 X</button>　<button id="bots">드론 C</button>'
- $('halt').onpointerdown=()=>send({k:'stop',ids:sel});$('bots').onpointerdown=selectBots
- for(const k of groups[tab])$('a_'+k).className=S.can(g,me,k)?'locked':build===k?'on':''
- if(g.fx.some(f=>g.t-f.t<.12))soundFx(g.fx.some(f=>f.dead)?85:170,.13,.018)
- if(g.end&&!endShown)result()
-}
-function selectBots(){sel=g.a.filter(o=>o.i===me&&o.k==='bot').map(o=>o.id);build=''}
+function selectBots(){cancel();sel=g.a.filter(o=>o.i===me&&o.k==='bot').map(o=>o.id);build=''}
 function labels(){
  const ns=g.drop?[...g.nodes,g.drop]:g.nodes
  const html=ns.map((n,i)=>{
   const p=project(n),s=innerHeight/field.height
-  const name=['북부 정제소','NEXUS CORE','남부 발전소','보급'][i]
+  const name=n===g.drop?['골드','에너지','수리'][n.type]+' 보급':n.core?'NEXUS CORE':'채집 거점'
   const progress=n.contested?' · 경합':Math.abs(n.v)<65&&n.v?' '+Math.floor(Math.abs(n.v)/.65)+'%':''
-  return '<div style="left:'+Math.round(p.x)+'px;top:'+Math.round(p.y-s*(i===1?82:i===3?28:60))+'px;color:'+(colors[n.own]||colors[2])+'">'+name+progress+'</div>'
+  return '<div style="left:'+Math.round(p.x)+'px;top:'+Math.round(p.y-s*(n.core?82:n===g.drop?28:60))+'px;color:'+(colors[n.own]||colors[4])+'">'+name+progress+'</div>'
  }).join('')
  if(revision!==html){$('labels').innerHTML=html;revision=html}
  const m=$('mini').getContext('2d')
  m.fillStyle='#073852';m.fillRect(0,0,360,156);m.fillStyle='#537c54'
  for(let x=0;x<360;x++){let h=74*Math.pow(1-Math.pow(Math.abs(x-180)/180,3),1/2.4);m.fillRect(x,78-h,1,2*h)}
- function point(o,r,col){m.fillStyle=col;m.fillRect(180+o.x*.28-r,78+o.y*.19-r,2*r,2*r)}
- S.mines.forEach(o=>point(o,3,'#34e4e4'))
- g.a.forEach(o=>point(o,o.k==='hq'?7:S.specs[o.k][4]?2:4,o.i?'#ff483c':'#5daaff'))
- ns.forEach(o=>point(o,6,colors[o.own]||colors[2]))
- m.strokeStyle='white';m.lineWidth=2;m.strokeRect(180+(cam.x-field.width/2)*.28,78+(cam.y-field.height/2/Y)*.19,field.width*.28,field.height/Y*.19)
+ function point(o,r,col){m.fillStyle=col;m.fillRect(180+o.x*.28/g.z-r,78+o.y*.19/g.z-r,2*r,2*r)}
+ g.mines.forEach(o=>point(o,3,'#ffbf40'))
+ g.a.forEach(o=>point(o,o.k==='hq'?7:S.specs[o.k][4]?2:4,colors[o.i]))
+ ns.forEach(o=>point(o,6,colors[o.own]||colors[4]))
+ m.strokeStyle='white';m.lineWidth=2;m.strokeRect(180+(cam.x-field.width/2)*.28/g.z,78+(cam.y-field.height/2/Y)*.19/g.z,field.width*.28/g.z,field.height/Y*.19/g.z)
 }
 function frame(t){
  const dt=Math.min((t-last)/1000,.25);last=t
  if(!home&&!paused&&!g.end){
   if(!online){acc+=dt*rate;while(acc>=.1){S.tick(g);acc-=.1}}
-  if(keys.a||keys.d||keys.w||keys.s)focusAt({x:cam.x+((keys.d||0)-(keys.a||0))*dt*420/zoom,y:cam.y+((keys.s||0)-(keys.w||0))*dt*520/zoom})
+   }
+ if(!home&&!screenName&&!drag){
+  const dx=edgeX+(keys.arrowright||0)-(keys.arrowleft||0),dy=edgeY+(keys.arrowdown||0)-(keys.arrowup||0)
+  if(dx||dy)focusAt({x:cam.x+dx*dt*420/zoom,y:cam.y+dy*dt*520/zoom})
  }
- Art.start(ctx,cam.x,cam.y,field.width,field.height,t/1000)
- Art.paint(g,sel,build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home)
+ Art.start(ctx,cam.x,cam.y,field.width,field.height,t/1000,g)
+ Art.paint(g,sel,aim>=0?{...world(pointer.x,pointer.y),r:S.radius(mine(),aim)}:build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home)
  if(!home)labels()
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 setInterval(()=>{if(!home)refresh()},160)
 function command(p){
- if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast('F로 전투 부대 또는 C로 드론을 선택하세요')
+ if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast('F로 전투 부대 또는 C로 일꾼을 선택하세요')
  const e=g.a.filter(o=>o.i!==me&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
- const ore=S.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27)
+ const ore=g.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27)
  const node=g.nodes.find(n=>Math.abs(n.x-p.x)<41&&p.y-n.y<45&&p.y-n.y>-100)
  if(send({k:'go',ids:sel,x:node?.x??p.x,y:node?.y??p.y,target:e?.id,ore})){
-  if(ore>=0&&g.a.some(o=>o.k==='bot'&&sel.includes(o.id)))toast(ore%3===2?'고순도 광맥 채굴 지시':'광맥 채굴 지시')
+  if(ore>=0&&g.a.some(o=>o.k==='bot'&&sel.includes(o.id)))toast(ore%2===1?'고순도 광맥 채굴 지시':'광맥 채굴 지시')
   soundFx(760);const pos=project(node||p),mark=document.createElement('div')
   mark.style.cssText='position:absolute;pointer-events:none;border-radius:50%;border:2px solid #deffff;width:36px;height:19px;left:'+(pos.x-18)+'px;top:'+(pos.y-9)+'px'
   document.body.append(mark);mark.animate([{transform:'scale(1.5)'},{transform:'scale(.4)',opacity:0}],400);setTimeout(()=>mark.remove(),400)
@@ -193,8 +247,8 @@ function command(p){
 }
 field.oncontextmenu=$('mini').oncontextmenu=e=>e.preventDefault()
 $('mini').onpointerdown=e=>{
- const r=$('mini').getBoundingClientRect(),p={x:((e.clientX-r.left)/r.width*360-180)/.28,y:((e.clientY-r.top)/r.height*156-78)/.19}
- if(e.button===2)command(p);else focusAt(p)
+ const r=$('mini').getBoundingClientRect(),p={x:((e.clientX-r.left)/r.width*360-180)/.28*g.z,y:((e.clientY-r.top)/r.height*156-78)/.19*g.z}
+ if(e.button===2){if(aim>=0||build)cancel();else command(p)}else focusAt(p)
 }
 field.onwheel=e=>{
  const p=world(e.x,e.y);zoom=S.clamp(zoom*(e.deltaY<0?1.14:.88),.63,2.25);size()
@@ -203,8 +257,12 @@ field.onwheel=e=>{
 field.onpointerdown=e=>{
  if(screenName||g.end)return
  const p=world(e.x,e.y)
+ if(aim>=0){
+  if(e.button===2||send({k:'cast',j:aim,...p}))cancel()
+  return
+ }
  if(build){
-  if(e.button===2||send({k:build,...p})){build='';hint()}
+  if(e.button===2||send({k:build,...p}))cancel()
   return
  }
  if(e.button===2)return command(p)
@@ -231,21 +289,21 @@ field.onpointerup=e=>{
   const score=o=>Math.hypot(o.x-p.x,(o.y-p.y)*Y-(S.specs[o.k][4]?8:19))
   hits=own.filter(o=>score(o)<(S.specs[o.k][4]?16:36)).sort((a,b)=>score(a)-score(b)).slice(0,1)
   if(e.pointerType==='touch'&&!hits.length&&sel.length)return command(p)
-  if(hits.length&&!S.specs[hits[0].k][4])setTab(hits[0].k==='lab'?2:0)
+  if(hits.length&&!S.specs[hits[0].k][4])setTab(0)
  }
  sel=[...new Set([...(e.shiftKey?sel:[]),...hits.map(o=>o.id)])];if(sel.length)soundFx(470)
 }
 onkeydown=e=>{
- const k=e.key.toLowerCase()
+ const k=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()
  if(k==='escape'){
   if(screenName==='result')return
   if(screenName==='waiting'||screenName==='lobby')return menu()
   if(screenName)return closeModal()
-  if(build){build='';hint();return}
+  if(build||aim>=0||tab>=0||!$('detail').hidden)return cancel()
   return pause()
  }
  if(home||screenName||g.end)return
- if(k===' '){e.preventDefault();focusAt(g.nodes[1])}
+ if(k===' '){e.preventDefault();base()}
  keys[k]=1
  if(e.repeat)return
  if(/^[1-9]$/.test(k)){
@@ -259,11 +317,23 @@ onkeydown=e=>{
  if(k==='h')base()
  if(k==='f')army()
  if(k==='c')selectBots()
- if(k==='x')send({k:'stop',ids:sel})
- if(['q','e','r'].includes(k))setTab('qer'.indexOf(k))
+ if(k==='b')setTab(1)
+ if(k==='p')setTab(0)
+ if(k==='k')detail()
+ if(hot.includes(k)&&k){
+  e.preventDefault()
+  if(e.ctrlKey)send({k:'learn',j:hot.indexOf(k)})
+  else use(hot.indexOf(k))
+ }
+
 }
 onkeyup=e=>keys[e.key.toLowerCase()]=0
-onblur=()=>{keys={};field.onpointercancel();if(!home&&!online&&!screenName)pause()}
+onmousemove=e=>{
+ edgeX=e.clientX<7?-1:e.clientX>innerWidth-7?1:0
+ edgeY=e.clientY<7?-1:e.clientY>innerHeight-7?1:0
+}
+document.addEventListener('mouseleave',()=>{edgeX=edgeY=0})
+onblur=()=>{edgeX=edgeY=0;keys={};field.onpointercancel();if(!home&&!online&&!screenName)pause()}
 
 // Rooms use the same simulation as offline play. Only orders leave the client.
 let session=null,stream=null
@@ -284,10 +354,10 @@ async function connect(action){
  if(action==='join'&&!/^[A-F0-9]{6}$/.test(code))return toast('6자리 방 코드를 확인하세요')
  $('create').disabled=$('join').disabled=true
  try{
-  const data=await request(action,{code})
+  const data=await request(action,{code,c:choice,count:+$('count').value})
   if(screenName!=='lobby'){request('leave',data).catch(()=>{});return}
   session=data
-  modal('상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
+  modal('상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.code);toast('코드 복사 완료')}catch{toast('코드를 직접 선택해 복사하세요')}}
   $('cancel').onclick=menu
   const channel=stream=new EventSource('/api/events?'+new URLSearchParams(data))
@@ -301,6 +371,10 @@ async function connect(action){
   channel.onmessage=evt=>{
    if(channel!==stream)return
    const state=JSON.parse(evt.data)
+   if(state.lobby){
+    $('members').textContent=state.lobby.length+' / '+state.count+'명　'+state.lobby.map(c=>S.civs[c][0]).join(' · ')
+    return
+   }
    if(state.expired){menu();toast('대기 시간이 만료되었습니다');return}
    if(home)start(state,data.i,true)
    else g=state
@@ -310,11 +384,7 @@ async function connect(action){
 }
 $('multi').onclick=()=>{
  if(location.protocol==='file:'){
-  modal('멀티플레이','<p>온라인 경기는 두 플레이어가 같은 NEXUS 서버에 접속해야 합니다. 프로젝트 폴더에서 <b>npm start</b>를 실행하면 서버가 열립니다. 단일 파일에서는 싱글 플레이를 이용할 수 있습니다.</p><button id="back">돌아가기</button>','lobby')
- }else{
-  modal('멀티플레이','<p>1 vs 1　·　표준 25분　·　두 명이 입장하면 자동 시작</p><button class="primary" id="create">새 방 만들기</button><label>친구 방에 참가</label><input id="room" maxlength="6" placeholder="방 코드" autocomplete="off"><button id="join">참가하기</button><button id="back">돌아가기</button>','lobby')
-  $('create').onclick=()=>connect('create');$('join').onclick=()=>connect('join')
-  $('room').onkeydown=e=>{if(e.key==='Enter')$('join').click()}
- }
- $('back').onclick=menu
+  modal('멀티플레이','<p>온라인 경기는 모든 플레이어가 같은 NEXUS 서버에 접속해야 합니다. 프로젝트 폴더에서 <b>npm start</b>를 실행하면 서버가 열립니다. 단일 파일에서는 싱글 플레이를 이용할 수 있습니다.</p><button id="back">돌아가기</button>','lobby')
+  $('back').onclick=menu
+ }else setup(true)
 }

@@ -18,3 +18,37 @@ article{width:min(456px,95vw);padding:28px;max-height:95vh;overflow:auto;border-
 @media(max-width:910px){#info{display:none}#dock{transform:none;right:9px;left:auto;width:min(460px,calc(100vw - 235px))}#score{left:58%;min-width:180px}nav{width:100%}main{width:45vw}#actions button{font-size:10px}#desc{font-size:10px}}
 @media(max-height:610px){nav{gap:6px;margin-top:20px}nav button{min-height:40px}#logo{margin:8px 0}footer{display:none}}
 @media(max-width:640px){main{width:80vw;left:10%}#home{background:#04192a99}#hud{font-size:11px}#stats{left:3px;top:5px;padding:6px}#score{top:46px;left:5px;transform:none;height:30px;font-size:12px}#obj{top:85px;left:4px}#miniWrap{bottom:162px;left:3px;width:162px;height:119px}#mini{height:64px}#dock{width:100%;bottom:0;right:0}#notice{top:180px}aside{right:5px;top:5px}aside button{width:29px;height:30px;font-size:15px}footer{font-size:9px}}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.choices button{margin:0;display:flex;align-items:center;gap:12px;text-align:left;white-space:nowrap;padding:10px;font-size:14px}
+.choices b{color:var(--accent);width:31px;text-align:center;font-size:24px}
+.choices .chosen{border-color:var(--accent);background:linear-gradient(115deg,#294259,#122438);box-shadow:inset 3px 0 var(--accent)}
+#perk{min-height:64px;font-size:13px;margin:12px 0}
+#room{width:68%;font-size:14px}
+#score{justify-content:center;font-size:14px}
+#powers{bottom:14px;left:50%;transform:translateX(-50%);width:383px;padding:12px 13px 9px}
+#evolution{display:flex;align-items:center;gap:8px;margin-bottom:23px;font:12px monospace;height:19px;white-space:nowrap}
+#track{flex:1;background:#28455c;height:6px}
+#meter{background:linear-gradient(90deg,#b17a2c,#ffe489);height:100%}
+#evolve,.plus{background:#ffcb63;color:#172237;border:0;font-size:13px;padding:3px 8px}
+#evolve:hover,.plus:hover{background:white;color:#112135}
+#bar{display:flex;gap:6px}
+#bar>div{position:relative;text-align:center;font:10px monospace;color:var(--accent);letter-spacing:2px}
+.plus{position:absolute;top:-17px;left:16px;border-radius:2px;font:bold 16px monospace;z-index:2;padding:0;width:24px;height:19px}
+.ability{display:block;position:relative;width:55px;height:54px;padding:0;margin-bottom:4px;color:var(--accent);font-size:28px;background:radial-gradient(ellipse at 50% 30%,#244e67,#081423);border-color:var(--accent)}
+.ability span{text-shadow:0 0 12px currentColor}
+.ability small{position:absolute;left:3px;bottom:1px;color:white;font:bold 11px monospace}
+.ability em:not(:empty){position:absolute;inset:0;display:grid;place-items:center;background:#031525ce;color:#fff;font:bold 19px monospace}
+.ability.locked{filter:grayscale(1);opacity:.57}.ability.low{color:#39789a}.ability.armed{outline:2px solid white}
+#skills{position:absolute;right:11px;bottom:25px;padding:4px;font-size:11px;color:var(--gold);width:47px;height:54px}
+#tip,#detail{padding:16px;color:#d8e8ed;font-size:13px;line-height:1.75;z-index:4}
+#tip{bottom:calc(100% + 12px);left:0;width:100%;pointer-events:none}
+#tip b,#detail b{color:var(--gold)}#detail{width:min(350px,94vw);right:12px;top:68px;max-height:calc(100vh - 210px);overflow:auto}
+#shut{float:right;padding:2px 7px}
+#orders{right:14px;bottom:14px;width:204px;padding:10px}
+#orders .row button{padding:12px 6px}
+#queue:not(:empty){font-size:12px;color:#c8e0ed;padding:0 0 9px}
+#tray{bottom:calc(100% + 8px);right:0;padding:10px;width:min(355px,92vw)}
+#actions button{color:#f8f7e5}#actions small{color:#ffd366}
+#toast{bottom:45%;font-size:13px}
+@media(max-width:850px){#powers{transform:translateX(-50%) scale(.83);transform-origin:bottom}#miniWrap,#orders{width:170px}#miniWrap{height:132px}#mini{height:76px}#stats{font-size:12px}#score{font-size:12px}}
+@media(max-width:705px){#orders,#miniWrap{bottom:122px}#orders{width:144px;right:5px}#miniWrap{width:149px;left:5px;height:110px}#mini{height:56px}#miniWrap button{font-size:10px}#obj{font-size:10px;padding:4px}#score{top:48px;left:5px;transform:none;height:30px}#obj{top:83px}#powers{bottom:5px}#stats{height:34px;top:5px;left:4px}}

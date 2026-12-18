@@ -23,20 +23,22 @@ const server=http.createServer(async(req,res)=>{
   let body=''
   for await(const chunk of req){body+=chunk;if(body.length>4096)return fail('명령이 너무 큽니다',413)}
   const data=events?Object.fromEntries(url.searchParams):JSON.parse(body)
+  if(['/api/create','/api/join'].includes(key)&&![0,1,2,3].includes(data.c))return fail('문명을 선택하세요')
   if(key==='/api/create'){
+   if(![2,4].includes(data.count))return fail('인원 오류')
    if(rooms.size>=64)return fail('방이 가득 찼습니다')
    let code=random(3)
    while(rooms.has(code))code=random(3)
    const token=random(18)
-   rooms.set(code,{tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0]})
+   rooms.set(code,{count:data.count,civs:[data.c],tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0,0,0]})
    return answer({code,token,i:0})
   }
   const {code,token,order}=data,r=rooms.get(code)
   if(!r)return fail('방을 찾을 수 없습니다',404)
   if(key==='/api/join'){
-   if(r.tokens.length>1)return fail('이미 시작한 경기입니다')
-   const id=random(18);r.tokens.push(id);r.last.push(Date.now())
-   return answer({code,token:id,i:1})
+   if(r.g||r.tokens.length>=r.count)return fail('이미 시작한 경기입니다')
+   const id=random(18);r.civs.push(data.c);r.tokens.push(id);r.last.push(Date.now())
+   return answer({code,token:id,i:r.tokens.length-1})
   }
   const i=r.tokens.indexOf(token)
   if(i<0)return fail('참가 정보가 일치하지 않습니다',403)
@@ -45,12 +47,12 @@ const server=http.createServer(async(req,res)=>{
    res.write('retry: 1200\n\n')
    r.streams[i]?.end();r.streams[i]=res
    res.on('close',()=>{if(r.streams[i]===res){r.streams[i]=null;r.last[i]=Date.now()}})
-   if(!r.g&&r.streams[0]&&r.streams[1])r.g=S.create(1500,0,crypto.randomInt(128))
+   if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j]))r.g=S.create(1080,0,crypto.randomInt(128),r.civs)
    return
   }
   if(key==='/api/leave'){
    if(!r.g)remove(code,r)
-   else if(!r.g.end)S.finish(r.g,1-i,'상대 경기 포기')
+   else if(!r.g.end)S.eliminate(r.g,i)
    return answer({})
   }
   if(key==='/api/order'&&r.g&&order&&typeof order.k==='string'){
@@ -68,16 +70,15 @@ function remove(code,r){
 setInterval(()=>{
  const now=Date.now()
  for(const [code,r] of rooms){
-  r.orders=[0,0]
+  r.orders=[0,0,0,0]
   if(!r.g){
    if(now-r.birth>600000||r.last.some((v,i)=>!r.streams[i]&&now-v>15000)){remove(code,r);continue}
-   for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write(': waiting\n\n')
+   for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count})+'\n\n')
    continue
   }
   if(!r.g.end){
-   const missing=r.last.findIndex((v,i)=>!r.streams[i]&&now-v>15000)
-   if(missing>=0)S.finish(r.g,1-missing,'상대 연결 종료')
-   else S.tick(r.g)
+   r.last.forEach((v,i)=>{if(!r.streams[i]&&now-v>15000)S.eliminate(r.g,i)})
+   S.tick(r.g)
   }
   if(r.g.end)r.done??=now
   if(now-r.done>25000){remove(code,r);continue}
@@ -85,4 +86,4 @@ setInterval(()=>{
   for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write(frame)
  }
 },100).unref()
-server.listen(process.env.PORT||3000,()=>console.log('NEXUS listening on '+server.address().port))
+server.listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('NEXUS listening on '+server.address().port))

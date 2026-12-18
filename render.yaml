@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: nexus-civilizations
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: node --check game.js && node --check art.js && node --test test.cjs
+    startCommand: node server.js
+    healthCheckPath: /health

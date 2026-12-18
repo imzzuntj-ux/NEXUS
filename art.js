@@ -23,7 +23,7 @@ const Art=(()=>{
   box(x-r,y-r,2*r,2*r,gr)
  }
  const dark='#13263b',shade='#20354a',iron='#475d73',steel='#879cad',white='#e8eee4',light='#fffad8',cyan='#59fff8',gold='#ffbb40'
- const colors=[['#1952a4','#258cf4','#5ce5ff'],['#aa3042','#f4513b','#ffb87d'],['#855527','#de8b26','#ffe380']]
+ const colors=[['#1952a4','#258cf4','#5ce5ff'],['#aa3042','#f4513b','#ffb87d'],['#563782','#ae66ed','#e9baff'],['#08704c','#2db768','#a4ffb4'],['#855527','#de8b26','#ffe380']]
  function tree(x,y,size){
   const n=Math.round(size)
   oval(x+3,y+1,n*.7,3,'#1b493b59')
@@ -95,31 +95,34 @@ const Art=(()=>{
     if(rnd()<.22)box(x,y-2,2,1,pick(['#fff8b1','#f58d3f','#ffffff']))
    }
   }
-  const forest=[]
+  const forest=[],initial=Sim.create().mines
   for(let j=0;j<185;j++){
    let a=rnd()*Math.PI*2,x=582*Math.cos(a),y=213*Math.sin(a)
    if(Math.abs(x)<90||Math.abs(x)>534&&Math.abs(y)<66)continue
    for(let k=0;k<6;k++){
     const u=x+rnd()*56-28,v=y+rnd()*30-15
-    if(Sim.land(u,v/Y)&&!Sim.mines.some(m=>Math.hypot(m.x-u,m.y*Y-v)<39))forest.push([u,v,8+rnd()*17])
+    if(Sim.land(u,v/Y)&&!initial.some(m=>Math.hypot(m.x-u,m.y*Y-v)<39))forest.push([u,v,8+rnd()*17])
    }
   }
   for(let j=0;j<95;j++){
    let x=rnd()*1030-515,y=rnd()*330-165
-   if(Math.abs(y)<53||Math.abs(x)<90||Math.abs(x)>280||Sim.mines.some(m=>Math.hypot(m.x-x,m.y*Y-y)<52))continue
+   if(Math.abs(y)<53||Math.abs(x)<90||Math.abs(x)>280||initial.some(m=>Math.hypot(m.x-x,m.y*Y-y)<52))continue
    for(let z=0;z<4;z++)forest.push([x+rnd()*28,y+rnd()*13,6+rnd()*10])
   }
   forest.sort((a,b)=>a[1]-b[1]).forEach(t=>tree(...t))
-  for(const m of Sim.mines){
+  return b
+ }
+ function crystals(mines){
+  seed=179
+  for(const m of mines){
    let x=m.x,y=m.y*Y
    oval(x,y,27,13,'#5a743e');oval(x,y-2,24,12,'#84785a')
    for(let j=0;j<18;j++){
     const u=x+rnd()*40-20,v=y+rnd()*16-8,h=rnd()*15+6
-    oval(u,v,5,3,'#414854');box(u-3,v-h,7,h,'#1367a7')
-    tri(u,v-h-5,5,6,'#8bfbff');box(u-2,v-h,4,h-2,'#19cde9');box(u-2,v-h,1,h-5,'#cbffff')
+    oval(u,v,5,3,'#414854');box(u-3,v-h,7,h,'#a75d17')
+    tri(u,v-h-5,5,6,'#fff2a1');box(u-2,v-h,4,h-2,'#ffbf38');box(u-2,v-h,1,h-5,'#fffedb')
    }
   }
-  return b
  }
  const map=surface()
  const sprites=new Map()
@@ -154,7 +157,7 @@ const Art=(()=>{
   }
   oval(x,y-27,3,2,shade);box(x-1,y-28,3,2,gold)
  }
- function sprite(k,i,age=0){
+ function sprite(k,i,age=0,civ=0){
   const [lo,col,hi]=colors[i]||colors[2],b=Math.round(Math.sin(now*3)*1.7)
   if(Sim.troops.includes(k)){
    const heavy=k==='tank',r=heavy?13:9
@@ -184,35 +187,49 @@ const Art=(()=>{
    box(Math.cos(a)*(w-3)-1,Math.sin(a)*(w*.45)-7,3,1,hi)
   }
   if(big){
-   for(let j of [-1,1]){
-    pod(j*27,-8,13,31,col)
-    pod(j*33,-2,10,18,lo)
-    beacon(j*29,-42,j===1?23:12,gold)
+   const accent=Sim.civs[civ][3],stone=['#f6d88a','#e2a16b','#db9468','#ac3b2d'][civ]
+   const h=27+age*8
+   if(civ===0){
+    for(let j=0;j<h;j++){
+     const a=Math.round(38*j/h)
+     box(-a,-h+j,2*a+1,1,j%6===0?'#b08442':stone)
+     box(1,-h+j,a,1,j%6===0?'#814d32':'#c79545')
+    }
+    tri(0,-h-2,8,10,gold);oval(0,-h-9,6,6,gold);oval(-1,-h-10,4,4,light)
+   }else if(civ===1){
+    for(let j=0;j<age+3;j++){
+     let w=38-j*5,t=-8*j
+     box(-w,t-9,w*2,10,'#924c36');box(-w,t-9,w*1.5,8,stone);box(-w,t-9,w*2,2,light)
+     for(let x=-w+4;x<w-3;x+=7)box(x,t-6,3,5,shade)
+    }
+    ring(0,-h-4,12,6,gold,2);oval(0,-h-4,4,4,hi)
+   }else if(civ===2){
+    for(let j of [-1,1,0]){
+     let u=j*24,t=-h+Math.abs(j)*14
+     box(u-12,t,25,-t,stone);box(u+6,t,7,-t,'#a44e38')
+     oval(u,t,13,9,'#087775');oval(u-3,t-3,8,5,accent);box(u-14,t,28,3,light)
+     for(let l=-1;l<2;l++)box(u+7*l-2,t+6,4,7,shade)
+    }
+    for(let j of [-1,1])line(12*j,-8,32*j,6,cyan,3)
+   }else{
+    for(let j=0;j<2+Math.floor(age*.75);j++){
+     let w=39-j*5,t=-j*12
+     box(-w+6,t-12,w*2-12,14,stone)
+     for(let x=-w+9;x<w-7;x+=8)box(x,t-10,3,8,gold)
+     tri(0,t-22,w,13,'#0c4d50');box(-w,t-11,w*2,3,'#229688')
+     for(const d of [-1,1])line(w*d,t-15,(w-6)*d,t-10,gold,2)
+    }
    }
-   pod(0,-7,25,34,lo)
-   for(let j=-18;j<21;j+=5)box(j,-32,3,9,shade)
-   for(let j=-18;j<21;j+=5)box(j,-31,2,4,cyan)
-   pod(0,-37,18,16,col)
-   oval(0,-55,14,5,lo);oval(0,-56,11,4,col);oval(0,-57,7,3,hi);oval(0,-58,5,2,light)
-   glow(0,-58,21,cyan+'a0')
-   flag(13,-54,29,col)
-   for(let j of [-1,1]){
-    pod(j*21,5,10,18,col);box(j*21-3,-15,6,3,iron)
-    for(let l=0;l<3;l++)box(j*21-3,-15+l*2,6,1,shade)
-    if(age>0)beacon(j*16,-51,15+age*6,hi)
+   for(const d of [-1,1]){
+    const x=d*37
+    box(x-4,-12-age*6,9,18+age*6,iron);box(x-4,-14-age*6,9,4,accent)
+    if(age>=1)beacon(x,-13-age*6,7+age*3,age>=3?cyan:gold)
+    if(age>=2)box(x-2,-10-age*5,4,9+age*4,age>=3?cyan:col)
    }
-   box(-12,-17,25,22,dark);box(-10,-15,21,20,lo);box(-8,-12,17,17,shade)
-   for(let j=0;j<5;j++)box(-7,-10+j*3,15,1,iron)
-   box(-6,-15,13,2,gold)
-   for(let l=0;l<9;l++){box(-9-l,5+l,19+2*l,1,l%2?iron:steel);box(-10-l,5+l,2,1,gold);box(9+l,5+l,2,1,gold)}
-   if(age===2)ring(0,-69,18,6,cyan)
-  }else if(k==='solar'){
-   turbine(-10,-9);turbine(11,-12)
-   for(let j=-1;j<=1;j++)for(let l=0;l<11;l++){
-    const x=j*14+Math.floor(l/2)-8
-    box(x,l-11,14,1,white);box(x+1,l-11,12,1,l%5?lo:steel)
-    for(let z=1;z<4;z++)box(x+z*3,l-11,1,1,col)
-   }
+   box(-10,-14,21,17,shade);box(-8,-12,17,14,col);box(-5,-10,11,13,dark)
+   for(let l=0;l<8;l++)box(-9-l,4+l,19+2*l,1,l%2?iron:white)
+   flag(23,-h+12,19,col)
+   if(age===4){ring(0,-h-10+b,27,9,accent,2);glow(0,-h-12,28,accent+'99')}
   }else if(k==='mine'||k==='bay'){
    for(const j of [-1,1]){
     pod(j*12,-9,6,30+j*5,gold)
@@ -243,34 +260,51 @@ const Art=(()=>{
    ring(0,y+8,h+5,6,hi)
   }
  }
- function start(ctx,x,y,w,h,t){
+ function start(ctx,x,y,w,h,t,g){
   now=t;c=ctx;bounds={x,y:y*Y,w:w/2+65,h:h/2+105}
   c.setTransform(1,0,0,1,0,0);c.imageSmoothingEnabled=false
   box(0,0,w,h,'#07304b')
   c.translate(Math.round(w/2-x),Math.round(h/2-y*Y))
-  c.drawImage(map,-W/2,-H/2)
+  c.drawImage(map,-W*g.z/2,-H*g.z/2,W*g.z,H*g.z)
+  crystals(g.mines)
   for(let j=0;j<1300;j++){
-   let u=Math.sin(j*173)*850,v=Math.sin(j*41)*440
-   if(Math.pow(Math.abs(u)/656,3)+Math.pow(Math.abs(v)/278,2.4)<1)continue
+   let u=Math.sin(j*173)*850*g.z,v=Math.sin(j*41)*440*g.z
+   if(Math.pow(Math.abs(u)/656/g.z,3)+Math.pow(Math.abs(v)/278/g.z,2.4)<1)continue
    let p=Math.sin(t*2+j)
    if(p>.4)box(u+p*3,v,p*6,1,'#d6fffc80')
    if(p>.98&&j%3===0)box(u+5,v-2,1,5,white)
   }
  }
- function draw(x,y,k,i,age=0,alpha=1){
+ function draw(x,y,k,i,age=0,alpha=1,civ=0){
   const phase=Math.floor(now*12)%72
-  const key=[k,i,age,phase].join('/')
+  const key=[k,i,age,phase,civ].join('/')
   if(!sprites.has(key)){
    const old=c,cv=document.createElement('canvas')
    cv.width=118;cv.height=124;c=cv.getContext('2d')
-   c.translate(58,94);sprite(k,i,age)
+   c.translate(58,94);sprite(k,i,age,civ)
    sprites.set(key,cv);c=old
    if(sprites.size>720)sprites.delete(sprites.keys().next().value)
   }
   c.globalAlpha=alpha;c.drawImage(sprites.get(key),Math.round(x)-58,Math.round(y*Y)-94);c.globalAlpha=1
  }
  function paint(g,sel,ghost,menu){
-  const objects=[...g.a,...g.nodes.map(n=>({...n,k:n.y?'post':'core',i:n.own<0?2:n.own}))]
+  for(const z of g.zones){
+   const x=z.x,y=z.y*Y,t=g.t-z.start,r=z.r||97,col=Sim.civs[g.p[z.i].c][3]
+   const a=z.type%5
+   c.save()
+   c.globalAlpha=.18;oval(x,y,r,Math.round(r*Y),col)
+   c.globalAlpha=.85;ring(x,y,r,r*Y,col,2)
+   if(a===0||a===4)ring(x,y,r*((t*1.35)%1),r*Y*((t*1.35)%1),light)
+   for(let l=0;l<24;l++){
+    const arc=l*.2618+now*(a===1?2:.5),u=x+Math.sin(arc)*r,v=y+Math.cos(arc)*r*Y
+    if(z.type===8||a===3)line(u,v,u,v-16,col,3)
+    else box(u,v-6-6*Math.cos(now*4+l),3,3,light)
+   }
+   if(z.type===0&&t>1)line(x,y,x,y-200,light,10)
+   if(a===4){glow(x,y-40,62,col);ring(x,y-40,23,23,light)}
+   c.restore()
+  }
+  const objects=[...g.a,...g.nodes.map(n=>({...n,k:n.core?'core':'post',i:n.own<0?4:n.own}))]
   if(menu)objects.push({x:-533,y:54,k:'lab',i:0},{x:-292,y:-110,k:'bay',i:0},{x:-372,y:-191,k:'turret',i:0})
   if(g.drop)objects.push({...g.drop,k:'cargo',i:2})
   for(const o of objects.sort((a,b)=>a.y-b.y)){
@@ -285,16 +319,21 @@ const Art=(()=>{
    if(o.k==='hq'&&!menu){
     box(x-22,y-89,45,5,dark);box(x-21,y-88,43*o.h/s[3],3,colors[o.i][2])
    }
+   if(o.shield>0)ring(x,y-6,19,15,cyan)
+   if(o.k==='hq'&&g.t-g.p[o.i].evolved<2){
+    const r=35+35*(g.t-g.p[o.i].evolved)
+    ring(x,y,r,r*Y,gold,2);glow(x,y-30,72,'#fff4ad99')
+   }
    if(active){
     ring(x,y,u?15:36,u?8:19,cyan,2)
     if(o.goal)line(x,y,o.goal.x,o.goal.y*Y,'#edfffd80')
    }
-   draw(x,o.y,o.k,o.i,g.p[o.i]?.age,o.build ? .55 : 1)
+   draw(x,o.y,o.k,o.i,g.p[o.i]?.age,o.build ? .55 : 1,g.p[o.i]?.c)
    if(!menu&&s&&o.k!=='hq'&&(active||o.h<s[3]||o.build)){
     const w=u?22:49,t=y-(u?24:o.k==='hq'?93:57)
     box(x-w/2-1,t-1,w+2,5,dark);box(x-w/2,t,w*(o.build?1-o.build/s[7]:o.h/s[3]),3,o.build?gold:colors[o.i][2])
    }
-   if(o.ore!=null&&Sim.dist(o,Sim.mines[o.ore])<40&&Math.sin(now*6+o.id)>0)line(x,y-8,Sim.mines[o.ore].x,Sim.mines[o.ore].y*Y-10,cyan)
+   if(o.ore!=null&&Sim.dist(o,g.mines[o.ore])<40&&Math.sin(now*6+o.id)>0)line(x,y-8,g.mines[o.ore].x,g.mines[o.ore].y*Y-10,cyan)
   }
   for(const f of g.fx){
    const d=g.t-f.t
@@ -304,6 +343,7 @@ const Art=(()=>{
   }
   if(ghost){
    const {i,x,y,k}=ghost
+   if(ghost.r!=null){const r=ghost.r||80;ring(x,y*Y,r,r*Y,light,2);return}
    draw(x,y,k,i,0,.65);ring(x,y*Y,37,22,Sim.place(g,i,x,y)?cyan:'#ff5544',2)
   }
  }
