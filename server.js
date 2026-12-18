@@ -19,7 +19,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true,version:'0.3.0'})
+  if(key==='/health')return answer({ok:true,version:'0.4.0'})
   if(assets.has(key)){
    res.setHeader('Cache-Control','no-cache')
    res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css'})[key.split('.')[1]]+'; charset=utf-8')
@@ -32,20 +32,21 @@ const server=http.createServer(async(req,res)=>{
   const data=events?Object.fromEntries(url.searchParams):JSON.parse(body)
   if(['/api/create','/api/join'].includes(key)&&![0,1,2,3].includes(data.c))return fail('문명을 선택하세요')
   if(key==='/api/create'){
-   if(![2,4].includes(data.count))return fail('인원 오류')
+   if(![2,4].includes(data.count)||(data.duo&&data.count!==4))return fail('인원 오류')
    if(rooms.size>=64)return fail('방이 가득 찼습니다')
    let code=random(3)
    while(rooms.has(code))code=random(3)
    const token=random(18)
-   rooms.set(code,{count:data.count,civs:[data.c],tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0,0,0]})
-   return answer({code,token,i:0,count:data.count})
+   const duo=data.duo===true
+   rooms.set(code,{duo,count:data.count,civs:[data.c],tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0,0,0]})
+   return answer({code,token,i:0,duo,count:data.count})
   }
   const {code,token,order}=data,r=rooms.get(code)
   if(!r)return fail('방을 찾을 수 없습니다',404)
   if(key==='/api/join'){
    if(r.g||r.tokens.length>=r.count)return fail('이미 시작한 경기입니다')
    const id=random(18);r.civs.push(data.c);r.tokens.push(id);r.last.push(Date.now())
-   return answer({code,token:id,i:r.tokens.length-1,count:r.count})
+   return answer({code,token:id,i:r.tokens.length-1,duo:r.duo,count:r.count})
   }
   const i=r.tokens.indexOf(token)
   if(i<0)return fail('참가 정보가 일치하지 않습니다',403)
@@ -54,7 +55,7 @@ const server=http.createServer(async(req,res)=>{
    res.write('retry: 1200\n\n')
    r.streams[i]?.end();r.streams[i]=res
    res.on('close',()=>{if(r.streams[i]===res){r.streams[i]=null;r.last[i]=Date.now()}})
-   if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j]))r.g=S.create(1080,0,crypto.randomInt(128),r.civs)
+   if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j]))r.g=S.create(1080,0,crypto.randomInt(128),r.civs,r.duo)
    return
   }
   if(key==='/api/leave'){
@@ -82,7 +83,7 @@ setInterval(()=>{
    if(now-r.birth>600000||r.last.some((v,i)=>!r.streams[i]&&now-v>15000)){remove(code,r);continue}
    if(!r.sent||now-r.sent>=900||r.size!==r.civs.length){
     r.sent=now;r.size=r.civs.length
-    for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count})+'\n\n')
+    for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count,duo:r.duo})+'\n\n')
    }
    continue
   }

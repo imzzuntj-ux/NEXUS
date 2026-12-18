@@ -360,7 +360,7 @@ const Art=(()=>{
   path([[-10,-7],[4,-10],[16,0],[4,10],[-10,7],[0,0]],col,0,true)
   box(3,-6,5,3,light);box(3,3,5,3,light);glow(20,0,17,'#ffce6277');c.restore()
  }
- function zone(z,time,front,compact){
+ function zone(z,time,front,compact,g){
   const t=Math.max(0,time-z.start),r=z.r||96,k=z.type,cl=Math.floor(k/5),col=tint[cl]
   const ultimate=k%5===4,x=z.x,y=z.y*Y
   if(Math.abs(x-bounds.x)>bounds.w+r||Math.abs(y-bounds.y)>bounds.h+r+95)return
@@ -368,12 +368,12 @@ const Art=(()=>{
   c.globalAlpha=Math.max(0,Math.min(1,(z.d-t)*3))*(compact?.67:1)
   const pulse=1-(1-Math.min(t/.65,1))**3
   if(!front){
-   const g=c.createRadialGradient(0,0,r*.15,0,0,r)
-   g.addColorStop(0,col+'08');g.addColorStop(.8,col+'38');g.addColorStop(1,col+'70')
-   c.save();c.scale(1,Y);c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,tau);c.fill();c.restore()
+   const gradient=c.createRadialGradient(0,0,r*.15,0,0,r)
+   gradient.addColorStop(0,col+'08');gradient.addColorStop(.8,col+'38');gradient.addColorStop(1,col+'70')
+   c.save();c.scale(1,Y);c.fillStyle=gradient;c.beginPath();c.arc(0,0,r,0,tau);c.fill();c.restore()
    arc(0,0,r,r*Y,'#182032ac',3)
    arc(0,0,r,r*Y,col,1.6)
-   arc(0,0,r-5,(r-5)*Y,colors[z.i][2],1)
+   arc(0,0,r-5,(r-5)*Y,colors[Sim.palette(g,z.i)][2],1)
    const warn=k===0?1:k===16?.6:0
    if(t<warn){
     arc(0,0,r+2,(r+2)*Y,light,3,-Math.PI/2,tau*t/warn-Math.PI/2)
@@ -426,6 +426,33 @@ const Art=(()=>{
      const a=hash(j)*tau+t*1.6,d=r*Math.sqrt(hash(j+31)),x1=cos(a)*d,y1=sin(a)*d*Y-24*hash(j+1)
      if(k===11)path([[x1,y1],[x1-3,y1+10]],'#ddfffab5')
      else box(x1,y1,k===10?3:6,2,k===1?'#ffdd8eb3':light)
+    }
+   }
+   // Match the burst frames to the shared simulation clock.
+   if(k===1){
+    for(let j=0;j<3;j++){
+     const a=t*2+j*tau/3
+     arc(0,-10-j*6,r*(.64+j*.1),r*.44,'#ffb037c0',3,a,a+.9)
+     facet(cos(a)*r*(.64+j*.1),sin(a)*r*.44-10-j*6,3,6,light)
+    }
+   }
+   if(k===6&&t<2.55){
+    const inner=.6*r
+    if(t<2){
+     arc(0,0,inner,inner*Y,'#fff2c8',1.6,-Math.PI/2,Math.PI*t-Math.PI/2)
+     arc(0,0,inner*(2-t),inner*Y*(2-t),'#b797ff90',2)
+    }else{
+     const life=(t-2)/.55
+     glow(0,-10,inner,'#bb97ffbf');sparks(0,0,inner,life,light,20)
+     arc(0,0,inner*life,inner*Y*life,light,5*(1-life))
+    }
+   }
+   if(k===11||k===18){
+    const u=k===11?t-1-2*Math.floor((t-1)/2):t
+    if((k===18||t>=1&&t<6)&&u<.62){
+     const d=r*(1-(1-u/.62)**3)
+     arc(0,0,d,d*Y,k===11?'#ceffff':'#ffe78c',4*(1-u/.62))
+     if(k===18)for(let j=0;j<6;j++)bolt(0,-15,cos(j*tau/6)*d,sin(j*tau/6)*d*Y,col,t)
     }
    }
    if(k===2||k===17||k===18){
@@ -486,10 +513,10 @@ const Art=(()=>{
   }
   c.restore()
  }
- function impact(f,time){
+ function impact(f,time,g){
   const t=Math.max(0,time-f.t),x=f.u,y=f.v*Y-9
   if(Math.abs(x-bounds.x)>bounds.w+120||Math.abs(y-bounds.y)>bounds.h+120)return
-  const col=f.guard?cyan:typeof f.kind==='number'?tint[Math.floor(f.kind/5)]:colors[f.i][2]
+  const col=f.guard?cyan:typeof f.kind==='number'?tint[Math.floor(f.kind/5)]:colors[Sim.palette(g,f.i)][2]
   c.save()
   c.globalAlpha=Math.max(0,1-t/.54)
   const a=f.x,b=f.y*Y-11
@@ -519,7 +546,7 @@ const Art=(()=>{
  function paint(g,sel,ghost,menu,time=g.t,compact=false){
   const visible=g.zones.filter(z=>Math.abs(z.x-bounds.x)<bounds.w+z.r+100&&Math.abs(z.y*Y-bounds.y)<bounds.h+z.r+160)
   compact=compact||visible.length>4
-  for(const z of visible)zone(z,time,false,compact)
+  for(const z of visible)zone(z,time,false,compact,g)
   const objects=[...g.a,...g.nodes.map(n=>({...n,k:n.core?'core':'post',i:n.own<0?4:n.own}))]
   if(menu)objects.push({x:-533,y:54,k:'lab',i:0},{x:-292,y:-110,k:'bay',i:0},{x:-372,y:-191,k:'turret',i:0})
   if(g.drop)objects.push({...g.drop,k:'cargo',i:2})
@@ -532,15 +559,15 @@ const Art=(()=>{
     glow(x,y-11,26,gold+'88');continue
    }
    if(!s&&!menu){
-    arc(x,y,65,41,colors[o.i][2],1.8)
-    if(o.v&&o.v<65)arc(x,y,69,44,colors[o.by][2],3,-Math.PI/2,-Math.PI/2+tau*o.v/65)
+    arc(x,y,65,41,colors[Sim.palette(g,o.i)][2],1.8)
+    if(o.v&&o.v<65)arc(x,y,69,44,colors[Sim.palette(g,o.by)][2],3,-Math.PI/2,-Math.PI/2+tau*o.v/65)
     if(o.core&&g.t>=g.duration*2/3){
-     glow(x,y-42,69,colors[o.i][2]+'66')
+     glow(x,y-42,69,colors[Sim.palette(g,o.i)][2]+'66')
      for(let j=0;j<4;j++)arc(x,y,73,46,light,2,time+j*1.57,time+j*1.57+.68)
     }
    }
    if(o.k==='hq'&&!menu){
-    box(x-22,y-89,45,5,dark);box(x-21,y-88,43*o.h/s[3],3,colors[o.i][2])
+    box(x-22,y-89,45,5,dark);box(x-21,y-88,43*o.h/s[3],3,colors[Sim.palette(g,o.i)][2])
    }
    if(o.shield>0){arc(x,y-6,19,15,cyan,1.5);arc(x,y-6,16,13,light,2,3.4,4.4)}
    if(o.markEnd>g.t)facet(x,y-29,3,5,'#ff4527')
@@ -559,19 +586,39 @@ const Art=(()=>{
     ring(x,y,u?15:36,u?8:19,cyan,2)
     if(o.goal)line(x,y,o.goal.x,o.goal.y*Y,'#edfffd80')
    }
-   draw(x,o.y,o.k,o.i,g.p[o.i]?.age,o.build ? .55 : 1,g.p[o.i]?.c)
+   draw(x,o.y,o.k,Sim.palette(g,o.i),g.p[o.i]?.age,o.build ? .55 : 1,g.p[o.i]?.c)
    if(!menu&&s&&o.k!=='hq'&&(active||o.h<s[3]||o.build)){
     const w=u?22:49,t=y-(u?24:o.k==='hq'?93:57)
-    box(x-w/2-1,t-1,w+2,5,dark);box(x-w/2,t,w*(o.build?1-o.build/s[7]:o.h/s[3]),3,o.build?gold:colors[o.i][2])
+    box(x-w/2-1,t-1,w+2,5,dark);box(x-w/2,t,w*(o.build?1-o.build/s[7]:o.h/s[3]),3,o.build?gold:colors[Sim.palette(g,o.i)][2])
    }
    if(o.ore!=null&&Sim.dist(o,g.mines[o.ore])<40&&Math.sin(now*6+o.id)>0)line(x,y-8,g.mines[o.ore].x,g.mines[o.ore].y*Y-10,cyan)
   }
-  for(const z of visible)zone(z,time,true,compact)
-  for(const f of g.fx.slice(compact?-48:-96))impact(f,time)
+  for(const z of visible)zone(z,time,true,compact,g)
+  for(const f of g.fx.slice(compact?-48:-96))impact(f,time,g)
   if(ghost){
    const {i,x,y,k}=ghost
-   if(ghost.r!=null){const r=ghost.r||80;ring(x,y*Y,r,r*Y,light,2);return}
-   draw(x,y,k,i,0,.65);ring(x,y*Y,37,22,Sim.place(g,i,x,y)?cyan:'#ff5544',2)
+   if(ghost.r!=null){
+    const r=ghost.r||80,src=ghost.source,color=ghost.error?'#ff695f':'#84fff2'
+    c.save()
+    if(src){
+     const a=src.x,b=src.y*Y
+     arc(a,b,Sim.castRange,Sim.castRange*Y,'#071f3a88',3)
+     c.setLineDash([7,5])
+     arc(a,b,Sim.castRange,Sim.castRange*Y,'#c9fffb',1.6)
+     path([[a,b],[x,y*Y]],color,1.7)
+     c.setLineDash([])
+     arc(a,b,17,10,light,2)
+    }
+    arc(x,y*Y,r,r*Y,'#0c253fbe',4)
+    c.fillStyle=color+'34';c.fill()
+    arc(x,y*Y,r,r*Y,color,2)
+    for(let n=0;n<4;n++){
+     const a=n*tau/4
+     path([[x+cos(a)*6,y*Y+sin(a)*6],[x+cos(a)*14,y*Y+sin(a)*14]],color,2)
+    }
+    c.restore();return
+   }
+   draw(x,y,k,Sim.palette(g,i),0,.65);ring(x,y*Y,37,22,Sim.place(g,i,x,y)?cyan:'#ff5544',2)
   }
  }
  function icon(cv,k,i){

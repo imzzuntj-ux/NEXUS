@@ -27,7 +27,7 @@ test('economy and era gates',()=>{
 test('all 20 casts validate lock, unlock, cooldown and spending',()=>{
  for(let i=0;i<4;i++)for(let j=0;j<5;j++){
   const g=S.create(1080,0,0,[i,1]),p=g.p[0]
-  const cast={k:'cast',j,x:0,y:0},learn={k:'learn',j}
+  const cast={k:'cast',j,x:-200,y:0},learn={k:'learn',j}
   assert.ok(S.cmd(g,0,cast))
   assert.deepEqual(p.lv,[0,0,0,0,0])
   if(j===4){assert.ok(S.cmd(g,0,learn));p.age=2}
@@ -66,7 +66,7 @@ test('AI progresses and match terminates',()=>{
  const g=S.create(1080,2,8,[0,1,2,3])
  run(g,10800);assert.ok(g.end);assert.ok(g.p.slice(1).some(p=>p.age>=3))
 })
-for(const count of [2,4])test(count+' player lobby, synchronized orders, slot limits, disconnects',{timeout:10000},async t=>{
+for(const [count,duo] of [[2,false],[4,false],[4,true]])test((duo?'teams ':'')+count+' player lobby, synchronized orders, slot limits, disconnects',{timeout:10000},async t=>{
  const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'}})
  t.after(()=>child.kill())
  const port=String((await once(child.stdout,'data'))[0]).trim().split(' ').at(-1)
@@ -89,7 +89,8 @@ for(const count of [2,4])test(count+' player lobby, synchronized orders, slot li
  for(const path of ['/','/style.css','/art.js','/game.js','/sim.js'])assert.ok((await fetch(root+path)).ok)
  const clients=[],readers=[]
  for(let i=0;i<count;i++){
-  const u=await (await post(i?'join':'create',{c:i,count,code:clients[0]?.code})).json()
+  const u=await (await post(i?'join':'create',{c:i,count,duo:i===0&&duo,code:clients[0]?.code})).json()
+  assert.equal(u.duo,duo)
   assert.equal(u.i,i);clients.push(u);readers.push(await stream(u))
   if(i<count-1){
    const lobby=await readers[i](s=>s.lobby)
@@ -103,6 +104,9 @@ for(const count of [2,4])test(count+' player lobby, synchronized orders, slot li
  const states=await Promise.all(readers.map(read=>read(g=>g.p?.every(p=>p.lv[0]===1))))
  for(const state of states)assert.deepEqual(state,states[0])
  assert.equal(states[0].p.length,count)
+ assert.equal(states[0].duo,duo)
+ const far=await post('order',{...clients[0],order:{k:'cast',j:0,x:0,y:0}})
+ assert.equal(far.status,400);assert.match((await far.json()).error,/사거리/)
  for(let i=1;i<count;i++){
   await post('leave',clients[i])
   const state=await readers[0](g=>g.p[i].out)
@@ -122,6 +126,7 @@ test('continental spawns: same distances to nearby outposts, two mines and cente
 test('solar warning and impact are aligned to simulation ticks',()=>{
  const g=S.create(1080,0)
  const target=S.units(g,1)[0]
+ Object.assign(S.units(g,0)[0],{x:-165,y:0})
  Object.assign(target,{x:0,y:0})
  S.cmd(g,0,{k:'learn',j:0})
  S.cmd(g,0,{k:'cast',j:0,x:0,y:0})
@@ -133,4 +138,71 @@ test('solar warning and impact are aligned to simulation ticks',()=>{
  run(g,10)
  assert.equal(target.h,55)
  assert.equal(g.zones.length,0)
+})
+const duoGame=()=>S.create(1080,0,0,[0,1,2,3],true)
+test('range check rejects remote harassment without spending; own troops enable it',()=>{
+ for(const [c,j] of [[0,0],[0,1],[0,4],[1,0],[1,1],[1,3],[1,4],[2,0],[2,1],[3,0],[3,1],[3,3]]){
+  const g=S.create(1080,0,0,[c,1,2,3],true),p=g.p[0]
+  p.lv[j]=1
+  const order={k:'cast',j,x:0,y:0}
+  for(const o of [S.units(g,1)[0],g.a.find(o=>o.k==='bot'),g.a.find(o=>o.k==='mine')])Object.assign(o,{x:0,y:0})
+  const a=S.units(g,0)[0]
+  Object.assign(a,{x:-221,y:0})
+  assert.match(S.cmd(g,0,order),/사거리/)
+  assert.equal(p.e,100);assert.equal(p.cool[j],0);assert.equal(g.zones.length,0)
+  a.x=-220
+  assert.equal(S.cmd(g,0,order),undefined)
+ }
+})
+test('worker survives even max rank solar center; scouts take full damage',()=>{
+ const g=S.create(1080,0)
+ const worker=g.a.find(o=>o.i===1&&o.k==='bot'),army=S.units(g,1)[0]
+ for(const o of [army,worker])Object.assign(o,{x:-175,y:0,ore:null,cd:30})
+ g.p[0].lv[0]=3
+ assert.equal(S.cmd(g,0,{k:'cast',j:0,x:-175,y:0}),undefined)
+ run(g,10)
+ assert.equal(worker.h,8.5);assert.equal(army.h,5)
+})
+test('four new offensive effects hit on schedule and leave teammates unharmed',()=>{
+ for(const [c,j,ticks,damage] of [[0,1,40,32],[1,1,20,80],[2,1,50,72],[3,3,1,45]]){
+  const g=duoGame(),p=g.p[0]
+  p.c=c;p.lv[j]=1
+  const ally=S.units(g,1)[0],enemy=S.units(g,2)[0]
+  Object.assign(S.units(g,0)[0],{x:-180,y:0})
+  for(const o of [ally,enemy])Object.assign(o,{x:0,y:0,cd:50})
+  assert.equal(S.cmd(g,0,{k:'cast',j,x:0,y:0}),undefined)
+  run(g,ticks)
+  assert.ok(Math.abs(enemy.h-(155-damage))<.001)
+  assert.equal(ally.h,155)
+ }
+})
+test('team HQs, army, AI, shields, target validation and victory',()=>{
+ const g=duoGame(),a=S.units(g,0)[0],b=S.units(g,1)[0]
+ assert.equal(S.home(g,0).x,S.home(g,1).x)
+ Object.assign(b,{x:a.x+18,y:a.y})
+ S.cmd(g,0,{k:'go',ids:[a.id],x:b.x,y:b.y,target:b.id})
+ assert.ok(!a.target)
+ S.cmd(g,0,{k:'learn',j:2});S.cmd(g,0,{k:'cast',j:2,x:a.x,y:a.y})
+ run(g,15)
+ assert.equal(b.shield,38.75);assert.equal(a.h,155);assert.equal(b.h,155)
+ S.eliminate(g,0);assert.equal(g.end,null)
+ S.eliminate(g,3);assert.equal(g.end,null)
+ S.eliminate(g,2);assert.equal(g.end.w,1);assert.ok(S.allied(g,0,g.end.w))
+})
+test('team core counts once, opposing team contests, surviving partner keeps control',()=>{
+ const g=duoGame();g.t=720
+ for(let i=0;i<2;i++)Object.assign(S.units(g,i)[0],{x:0,y:0,cd:100})
+ run(g,74)
+ assert.deepEqual(g.p.map(p=>p.core),[1,1,0,0])
+ const opponent=S.units(g,3)[0];Object.assign(opponent,{x:0,y:0,cd:100})
+ run(g,10);assert.ok(g.nodes[0].contested);assert.equal(g.p[0].core,1)
+ S.eliminate(g,0);opponent.x=300;run(g,890)
+ assert.equal(g.end.w,1);assert.equal(g.p[1].core,90)
+})
+test('teams compare total XP at timeout; simultaneous HQ loss draws',()=>{
+ const g=duoGame();g.t=1079.9
+ g.p[0].xp=100;g.p[2].xp=g.p[3].xp=70
+ S.tick(g);assert.equal(S.team(g,g.end.w),1)
+ const h=duoGame();for(let i=0;i<4;i++)S.home(h,i).h=0
+ S.tick(h);assert.equal(h.end.w,-1)
 })

@@ -9,24 +9,24 @@ const Sim=(()=>{
  // name, cooldown, radius, duration, effect description
  const skills=[
   [['태양의 심판',40,97,1.6,'1초 후 중심에 100, 외곽에 55 피해'],
-   ['사막의 분노',50,128,8,'적 이동 속도 30% 감소 · 사거리 25% 감소'],
+   ['사막의 분노',50,128,8,'모래 폭풍이 8초간 매초 8 피해 · 적 이속 −30%, 사거리 −25%'],
    ['파라오의 가호',45,120,8,'아군 기체에 최대 체력 25% 보호막'],
    ['영원의 피라미드',90,190,10,'본부 주변 건물 피해 50% 감소 · 생산 속도 25% 감소'],
    ['라의 강림',180,166,15,'매초 적에게 12 피해 · 아군 보호막 9 재충전']],
   [['별의 파동',35,116,1,'중심에서 퍼지는 파동으로 65 피해'],
-   ['천체의 인력',55,126,4,'적 기체를 중심으로 당기고 40% 둔화'],
+   ['천체의 인력',55,126,4,'적 기체를 당기고 40% 둔화 · 2초 후 안쪽 60%에 80 피해'],
    ['지구라트의 축복',45,155,12,'건물 피해 20% 감소 · 채집소와 생산소 속도 +25%'],
    ['바빌론의 성벽',65,95,10,'반경 95의 고리 장벽 · 양쪽 기체의 통과 차단'],
    ['바빌론의 권능',180,179,15,'채집소·생산소 속도 +65% · 적 이동 속도 45% 감소']],
   [['범람',35,105,1,'적 기체를 60 밀치고 55 피해'],
-   ['계절풍',45,130,8,'적 이동 속도 25% 감소 · 아군 이동 속도 +20%'],
+   ['계절풍',45,130,8,'돌풍이 1초, 3초, 5초에 각 24 피해 · 적 이속 −25%, 아군 +20%'],
    ['생명의 강',40,120,10,'아군 기체 체력 매초 2% 회복'],
    ['재생의 영역',70,135,12,'아군 기체와 건물 매초 1.5% 회복 · 둔화 해제'],
    ['대순환',180,180,15,'아군 기체 매초 4% 회복 · 일반 스킬 재사용 속도 +50%']],
   [['용의 파동',30,107,1,'55 피해와 8초 표식 · 번개 적중 시 추가 40 피해'],
    ['천둥의 인장',45,144,1.4,'0.6초 후 가까운 적 5개에 번개가 연쇄되어 75 피해'],
    ['비취 결계',45,118,8,'아군 기체에 최대 체력 20% 보호막 · 둔화 해제'],
-   ['천명의 보호',65,140,10,'아군 기체 이동 속도 +15% · 이동 방해 면역'],
+   ['천명의 보호',65,140,10,'발동 시 적에게 45 피해 · 아군 이속 +15%, 이동 방해 면역'],
    ['천룡의 각성',180,0,15,'일반 스킬 범위 +30% · 효과 +25% · 번개 대상 +3']]
  ]
  const costs=[15,25,20,30,60],ages=['고대','왕국','제국','산업','초월'],xp=[0,310,740,1280,1850]
@@ -45,6 +45,7 @@ const Sim=(()=>{
  const land=(x,y,z=1)=>Number.isFinite(x)&&Number.isFinite(y)&&(Math.abs(x)/615/z)**3+(Math.abs(y)/379/z)**2.4<1
  const mobile=o=>specs[o.k][4],ready=o=>!o.build&&o.h>0
  const names=['청색','적색','보라','녹색']
+ const palette=(g,i)=>g.duo?([0,3,1,2][i]??i):i
  const home=(g,i)=>g.a.find(o=>o.i===i&&o.k==='hq')
  const units=(g,i)=>g.a.filter(o=>o.i===i&&mobile(o)&&o.k!=='bot')
  const maxRank=(p,j)=>j===4?(p.age>=4?2:p.age>=2?1:0):Math.min(3,p.age+1)
@@ -55,12 +56,30 @@ const Sim=(()=>{
   const o={id:++g.uid,i,k,x,y,h:specs[k][3],build,cd:0}
   g.a.push(o);return o
  }
- function create(duration=1080,ai=2,seed=0,civs=[0,1]){
+ // A hostile cast needs a living combat unit or HQ belonging to the caster.
+ const castRange=220
+ const restricted=(p,j)=>[0,1,4,5,6,8,9,10,11,15,16,18].includes(p.c*5+j)
+ function aimInfo(g,i,j,point){
+  const limited=restricted(g.p[i],j)
+  let source=null,distance=Infinity
+  if(limited)for(const o of g.a){
+   if(o.i!==i||!ready(o)||!(o.k==='hq'||mobile(o)&&o.k!=='bot'))continue
+   const d=dist(o,point)
+   if(d<distance){source=o;distance=d}
+  }
+  const error=!land(point.x,point.y,g.z)?'섬 안을 지정하세요':
+   limited&&distance>castRange?'사거리 밖 · 내 본부 주변을 지정하거나 전투 부대를 전진시키세요':''
+  return {source,limited,error}
+ }
+ const team=(g,i)=>g.duo&&i>=0?Math.floor(i/2):i
+ const allied=(g,i,j)=>team(g,i)===team(g,j)
+ function create(duration=1080,ai=2,seed=0,civs=[0,1],duo=false){
   const four=civs.length===4,z=four?2:1
-  const g={t:0,a:[],p:[],uid:0,ai,seed,duration,z,fx:[],zones:[],logs:[],next:35,end:null,mines:[],
+  const g={duo:four&&duo===true,t:0,a:[],p:[],uid:0,ai,seed,duration,z,fx:[],zones:[],logs:[],next:35,end:null,mines:[],
    nodes:(four?[[0,0],[0,-428],[0,428],[-634,0],[634,0]]:[[0,0],[0,-236],[0,236]]).map(([x,y],j)=>({x,y,core:!j,own:-1,by:-1,v:0}))}
   civs.forEach((c,i)=>{
-   const d=i%2?1:-1,f=four?(i>=2?1:-1):d,x=d*(four?634:420),y=four?f*428:0
+   const seat=g.duo?[0,2,1,3][i]:i
+   const d=seat%2?1:-1,f=four?(seat>=2?1:-1):d,x=d*(four?634:420),y=four?f*428:0
    g.p.push({c,age:0,xp:0,points:1,lv:[0,0,0,0,0],cool:[0,0,0,0,0],m:345,e:100,kills:0,core:0,q:[],wave:15,dragon:0})
    spawn(g,i,'hq',x,y)
    spawn(g,i,'mine',x-14*d,y-114*f)
@@ -102,7 +121,7 @@ const Sim=(()=>{
   if(g.end||!p||p.out)return '경기에 참여할 수 없습니다'
   if(k==='age'){
    if(p.age===4||p.xp<xp[p.age+1])return '경험치 부족'
-   p.age++;p.evolved=g.t;log(g,names[i]+' · '+ages[p.age]+' 시대 진화');return
+   p.age++;p.evolved=g.t;log(g,names[palette(g,i)]+' · '+ages[p.age]+' 시대 진화');return
   }
   if(k==='learn'||k==='cast'){
    if(!Number.isInteger(j)||j<0||j>4)return '능력 선택 오류'
@@ -113,7 +132,8 @@ const Sim=(()=>{
    }
    if(!p.lv[j]||p.cool[j]>0||p.e<costs[j])return '잠금 · 재사용 대기 또는 에너지 부족'
    if((p.c===0&&j===3)||(p.c===3&&j===4))({x,y}=home(g,i))
-   if(!land(x,y,g.z))return '섬 안을 지정하세요'
+   const {error}=aimInfo(g,i,j,{x,y})
+   if(error)return error
    let [name,,r,d]=skills[p.c][j],power=skillPower(p,j)
    if(p.dragon&&j<4)power*=1.25
    if(p.c===3&&j===4)p.dragon=d*power
@@ -121,13 +141,13 @@ const Sim=(()=>{
    if([1,3,6,8,11,13,17,18,19].includes(type))d*=power
    g.zones.push({x,y,i,type,power,r:radius(p,j),start:g.t,d,chain:p.dragon?8:5})
    p.e-=costs[j];p.cool[j]=cd(p,j)
-   if(j===4)log(g,names[i]+' · '+name)
+   if(j===4)log(g,names[palette(g,i)]+' · '+name)
    return
   }
   if(k==='go'||k==='stop'){
    if(!Array.isArray(ids)||(k==='go'&&!land(x,y,g.z)))return '섬 안을 지정하세요'
    const all=g.a.filter(o=>o.i===i&&mobile(o)&&ids.includes(o.id))
-   const enemy=g.a.find(o=>o.id===target&&o.i!==i)
+   const enemy=g.a.find(o=>o.id===target&&!allied(g,o.i,i))
    all.forEach((o,l)=>{
     o.goal=null;o.ore=null;o.target=null
     if(k==='stop')return
@@ -151,7 +171,8 @@ const Sim=(()=>{
  }
  const dt=.1
  function hit(g,i,o,n,from,kind=from?.k){
-  if(o.h<=0)return
+  if(o.h<=0||allied(g,i,o.i))return
+  if(o.k==='bot'&&typeof kind==='number')n*=.45
   n*=o.guard||1
   const block=Math.min(o.shield||0,n)
   if(block)o.shield-=block
@@ -178,7 +199,7 @@ const Sim=(()=>{
    const near=g.a.filter(o=>dist(z,o)<=r&&o.h>0)
    for(const o of near){
     const max=specs[o.k][3],unit=mobile(o)
-    if(o.i!==i)continue
+    if(!allied(g,o.i,i))continue
     if((t===2||t===17)&&unit&&!z.done){
      o.shield=Math.max(o.shield||0,max*(t===2?.25:.2)*v);o.until=g.t+z.d
      if(t===17)o.pure=o.until
@@ -196,8 +217,10 @@ const Sim=(()=>{
   for(const z of g.zones){
    const {i,type:t,power:v,r}=z,age=g.t-z.start
    if(age<(t===0?1:t===16?.6:0)-.001)continue
-   let enemies=g.a.filter(o=>o.i!==i&&o.h>0&&dist(o,z)<=r)
+   let enemies=g.a.filter(o=>!allied(g,o.i,i)&&o.h>0&&dist(o,z)<=r)
    if(t===16)enemies.sort((a,b)=>dist(a,z)-dist(b,z))
+   const tenth=Math.round(age*10)
+   const pulse=t===6?tenth===20:t===11&&[10,30,50].includes(tenth)
    let from=z
    for(const o of t===16?enemies.slice(0,z.chain):enemies){
     const d=dist(z,o),mov=mobile(o)&&!o.immune&&!(o.pure>g.t)
@@ -207,7 +230,11 @@ const Sim=(()=>{
      if(t===15){o.mark=i;o.markEnd=g.t+8}
      if(t===16){hit(g,i,o,(75+(o.mark===i&&o.markEnd>g.t?40:0))*v,from,16);from=o}
     }
-    if(t===4)hit(g,i,o,12*dt*v)
+    if(t===4)hit(g,i,o,12*dt*v,null,t)
+    if(t===1)hit(g,i,o,8*dt,null,t)
+    if(t===6&&pulse&&d<=r*.6)hit(g,i,o,80*v,z,t)
+    if(t===11&&pulse)hit(g,i,o,24*v,z,t)
+    if(t===18&&!z.done)hit(g,i,o,45*v,z,t)
     if(t===1)o.sight=.75
     if(!mov)continue
     if(t===1||t===6||t===9||t===11)o.speed*=t===1?.7:t===6?.6:t===9?1-.45*v:.75
@@ -231,20 +258,20 @@ const Sim=(()=>{
    const k=army.length%4===0&&p.age>=2?'tank':army.length%3===2?'ray':'scout'
    if(order({k})&&p.m>220)order({k:'scout'})
   }
-  const intruder=g.a.find(o=>o.i!==i&&dist(o,h)<190)
-  const rivals=g.a.filter(o=>o.i!==i&&o.k==='hq').sort((a,b)=>dist(a,h)-dist(b,h))
+  const intruder=g.a.find(o=>!allied(g,o.i,i)&&dist(o,h)<190)
+  const rivals=g.a.filter(o=>!allied(g,o.i,i)&&o.k==='hq').sort((a,b)=>dist(a,h)-dist(b,h))
   const base=rivals[(i+Math.floor(g.t/130))%rivals.length]
   if(g.t>=p.wave||intruder){
    p.wave=g.t+[0,32,23,15][g.ai]
-   const alternatives=g.nodes.filter(n=>n.own!==i).sort((a,b)=>dist(a,h)-dist(b,h))
+   const alternatives=g.nodes.filter(n=>!allied(g,n.own,i)).sort((a,b)=>dist(a,h)-dist(b,h))
    const objective=intruder||(g.t>=g.duration*2/3?g.nodes[0]:g.t>280&&army.length>=8&&base?base:g.drop||alternatives[0]||g.nodes[0])
    order({k:'go',ids:army.map(o=>o.id),x:objective.x,y:objective.y,target:objective.id})
   }
-  const foe=intruder||g.a.find(o=>o.i!==i&&army.some(a=>dist(a,o)<130))
+  const foe=intruder||g.a.find(o=>!allied(g,o.i,i)&&army.some(a=>dist(a,o)<130))
   if(foe){
    const friend=army.find(a=>dist(a,foe)<140)||h
    for(const j of [4,0,2,1,3]){
-    const point=j===2||j===3?friend:foe
+    const point=restricted(p,j)?foe:friend
     if(!order({k:'cast',j,x:point.x,y:point.y}))break
    }
   }
@@ -264,7 +291,7 @@ const Sim=(()=>{
     if(p.c===2&&!mobile(o)&&g.t-(o.last||0)>=6)o.h=Math.min(specs[o.k][3],o.h+specs[o.k][3]*.004*dt)
    }
   }
-  income+=g.nodes.filter(n=>!n.core&&n.own===i&&!n.contested).length*1.4
+  income+=g.nodes.filter(n=>!n.core&&allied(g,n.own,i)&&!n.contested).length*1.4
   p.income=income*(p.c===1?1.15:1)
   p.m+=p.income*dt;p.e=Math.min(100,p.e+1.5*dt)
   gain(p,dt*(.88+p.income*.1))
@@ -289,7 +316,7 @@ const Sim=(()=>{
    let target=null,best=s[6]*o.sight
    if(locked&&dist(o,locked)<=best)target=locked
    else if(o.cd<=0)for(const z of g.a){
-    if(z.i===o.i||z.h<=0||Math.abs(z.x-o.x)>best)continue
+    if(allied(g,z.i,o.i)||z.h<=0||Math.abs(z.x-o.x)>best)continue
     const d=dist(o,z)
     if(d<=best){target=z;best=d}
    }
@@ -313,35 +340,49 @@ const Sim=(()=>{
    if(g.drop.type===0)p.m+=220
    else if(g.drop.type===1)p.e=100
    else g.a.filter(a=>a.i===o.i&&a.h>0).forEach(a=>a.h=Math.min(specs[a.k][3],a.h+110))
-   gain(p,50);g.drop=null;log(g,names[o.i]+' · 보급 확보')
+   gain(p,50);g.drop=null;log(g,names[palette(g,o.i)]+' · 보급 확보')
   }
  }
  function finish(g,w,why){g.end={w,why}}
- function eliminate(g,i){
+ function eliminate(g,i,defer=false){
   if(g.end||g.p[i].out)return
   g.p[i].out=true
   g.a=g.a.filter(o=>o.i!==i);g.zones=g.zones.filter(o=>o.i!==i)
-  for(const n of g.nodes)if(n.own===i||n.by===i)Object.assign(n,{own:-1,by:-1,v:0})
-  log(g,names[i]+' 탈락')
-  if(g.p.filter(p=>!p.out).length===1)finish(g,g.p.findIndex(p=>!p.out),'최후의 문명')
+  const partner=g.duo?g.p.findIndex((p,j)=>!p.out&&allied(g,i,j)):-1
+  for(const n of g.nodes)if(n.own===i||n.by===i){
+   if(partner<0)Object.assign(n,{own:-1,by:-1,v:0})
+   else{
+    if(n.own===i)n.own=partner
+    if(n.by===i)n.by=partner
+   }
+  }
+  log(g,names[palette(g,i)]+' 탈락')
+  if(!defer)checkVictory(g)
+ }
+ function checkVictory(g){
+  const first=g.p.findIndex(p=>!p.out)
+  if(first<0)finish(g,-1,'모든 본부 파괴')
+  else if(g.p.every((p,i)=>p.out||allied(g,first,i)))finish(g,first,g.duo?'상대 팀 전멸':'최후의 문명')
  }
  function capture(g,n){
   const near=new Set(g.a.filter(o=>mobile(o)&&o.k!=='bot'&&dist(o,n)<65).map(o=>o.i))
-  n.contested=near.size>1
-  if(near.size!==1)return
+  n.contested=new Set([...near].map(i=>team(g,i))).size>1
+  if(!near.size||n.contested)return
   const [i]=near,p=g.p[i]
-  if(n.by!==i&&n.v>0){
+  if(!allied(g,n.by,i)&&n.v>0){
    if(!--n.v)n.own=n.by=-1
    return
   }
-  n.by=i;n.v=Math.min(65,n.v+1)
-  if(n.v===65&&n.own!==i){
-   n.own=i;gain(p,n.core?65:35);log(g,names[i]+' · '+(n.core?'코어':'거점')+' 점령')
+  if(!allied(g,n.by,i))n.by=i
+  n.v=Math.min(65,n.v+1)
+  if(n.v===65&&!allied(g,n.own,i)){
+   n.own=i;gain(p,n.core?65:35);log(g,names[palette(g,i)]+' · '+(n.core?'코어':'거점')+' 점령')
   }
-  if(n.own===i){
-   gain(p,dt*.3)
+  if(allied(g,n.own,i)){
+   for(const a of near)gain(g.p[a],dt*.3)
    if(n.core&&g.t>=g.duration*2/3){
     p.core=Math.round((p.core+dt)*10)/10
+    if(g.duo)g.p[i^1].core=p.core
     if(p.core>=90)finish(g,i,'코어 동기화 완료')
    }
   }
@@ -356,7 +397,7 @@ const Sim=(()=>{
    g.next=g.t+100;log(g,['골드','에너지','수리'][g.drop.type]+' 보급 도착')
   }
   if(g.drop&&g.t>g.drop.until)g.drop=null
-  if(g.t===g.duration*2/3)log(g,'코어 개방 · 단독 점령 90초 누적')
+  if(g.t===g.duration*2/3)log(g,g.duo?'코어 개방 · 팀 점령 90초 누적':'코어 개방 · 단독 점령 90초 누적')
   zones(g)
   for(let i=0;i<g.p.length;i++){
    if(g.p[i].out)continue
@@ -365,15 +406,25 @@ const Sim=(()=>{
   }
   for(const o of g.a)act(g,o)
   g.a=g.a.filter(o=>o.h>0)
-  for(let i=0;i<g.p.length;i++)if(!home(g,i))eliminate(g,i)
+  for(let i=0;i<g.p.length;i++)if(!home(g,i))eliminate(g,i,true)
+  checkVictory(g)
   if(g.end)return
   for(const n of g.nodes)capture(g,n)
   if(!g.end&&g.t>=g.duration){
-   const order=g.p.map((p,i)=>({i,...p})).filter(p=>!p.out).sort((a,b)=>b.core-a.core||b.xp-a.xp)
+   const sides=new Map()
+   g.p.forEach((p,i)=>{
+    if(!g.duo&&p.out)return
+    const key=team(g,i)
+    if(!sides.has(key))sides.set(key,{i,core:p.core,xp:0})
+    const side=sides.get(key)
+    if(!p.out)side.i=i
+    side.xp+=p.xp
+   })
+   const order=[...sides.values()].sort((a,b)=>b.core-a.core||b.xp-a.xp)
    const [a,b]=order
    finish(g,a.core===b.core&&Math.floor(a.xp)===Math.floor(b.xp)?-1:a.i,'제한 시간 · 코어 동기화 > 경험치')
   }
  }
- return {create,tick,cmd,place,can,dist,land,clamp,specs,builds,troops,civs,skills,costs,ages,xp,home,units,maxRank,radius,cd,eliminate,names}
+ return {palette,team,allied,castRange,restricted,aimInfo,create,tick,cmd,place,can,dist,land,clamp,specs,builds,troops,civs,skills,costs,ages,xp,home,units,maxRank,radius,cd,eliminate,names}
 })()
 if(typeof module!=='undefined')module.exports=Sim

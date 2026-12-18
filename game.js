@@ -8,13 +8,29 @@ const world=(x,y)=>({x:cam.x+(x/innerWidth-.5)*field.width,y:cam.y+(y/innerHeigh
 const project=o=>({x:innerWidth*(.5+(o.x-cam.x)/field.width),y:innerHeight*(.5+(o.y-cam.y)*Y/field.height)})
 const clock=t=>[Math.floor(Math.max(0,t)/60),Math.floor(Math.max(0,t)%60)].map(n=>String(n).padStart(2,'0')).join(':')
 const mine=()=>g.p[me]
+const baseScale=()=>Math.max(.8,Math.min(innerWidth/720,innerHeight/390))
+function minZoom(){
+ const fit=Math.min(innerWidth/(1300*g.z),innerHeight/(630*g.z))
+ return Math.min(.8,Math.max(fit,innerWidth/3600,innerHeight/2200)/baseScale())
+}
 function size(){
- let scale=home?Math.max(innerWidth/698,innerHeight/490):Math.max(.8,Math.min(innerWidth/720,innerHeight/390))*zoom
+ if(!home)zoom=S.clamp(zoom,minZoom(),2.25)
+ let scale=home?Math.max(innerWidth/698,innerHeight/490):baseScale()*zoom
  field.width=Math.round(innerWidth/scale);field.height=Math.round(innerHeight/scale)
  if(home)cam={x:-420-.215*field.width,y:-24}
+ else{
+  focusAt(cam)
+  $('zoom').textContent=Math.round(zoom*100)+'%'
+  $('out').disabled=zoom<=minZoom()+.0001
+  $('in').disabled=zoom>=2.25
+ }
 }
 onresize=size;size()
-function focusAt(o){cam={x:S.clamp(o.x,-540*g.z,540*g.z),y:S.clamp(o.y,-335*g.z,335*g.z)}}
+function focusAt(o){
+ const bound=(v,max)=>S.clamp(v,-max,max)
+ const w=Math.max(0,650*g.z-field.width/2),h=Math.max(0,315*g.z-field.height/2)
+ cam={x:bound(o.x,Math.min(540*g.z,w)),y:bound(o.y,Math.min(335*g.z,h/Y))}
+}
 function soundFx(f=570,d=.09,vol=.032){
  if(muted||!sound)return
  let a=sound.createOscillator(),v=sound.createGain(),t=sound.currentTime
@@ -46,11 +62,14 @@ function modal(t,body,name){
 }
 function closeModal(){screenName='';$('overlay').hidden=true;paused=false;last=performance.now()}
 let choice=0,aim=-1,hover=-1,edgeX=0,edgeY=0
-const hot='qwerx'
+const hot='1234x'
+const teamLabel=i=>S.team(g,i)===0?'A팀':'B팀'
+const playerName=i=>(g.duo?teamLabel(i)+' · ':'')+S.names[S.palette(g,i)]
+const mode=()=>({count:$('count').value==='duo'?4:+$('count').value,duo:$('count').value==='duo'})
 function setup(net=false){
  const civil=S.civs.map((v,j)=>'<button id="civ'+j+'" style="--accent:'+v[3]+'"><b>'+v[4]+'</b>'+v[0]+'</button>').join('')
  const network='<button class="primary" id="create">새 방 만들기</button><div class="row"><input id="room" maxlength="6" placeholder="방 코드"><button id="join">참가</button></div>'
- modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 여명의 대륙</option><option value="2">1 vs 1 · 군도</option></select>'+
+ modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 여명의 대륙</option><option value="duo">2 vs 2 · 팀전</option><option value="2">1 vs 1 · 군도</option></select><div id="teamHint" hidden></div>'+
  (net?network:'<label>AI 난이도</label><select id="difficulty"><option value="1">쉬움</option><option value="2" selected>보통</option><option value="3">어려움</option></select><button class="primary" id="start">전투 시작　▶</button>')+
  '<button id="back">돌아가기</button>',net?'lobby':'setup')
  function choose(j){
@@ -60,26 +79,30 @@ function setup(net=false){
   $('perk').innerHTML='<b>'+a[1]+'</b>　'+a[2]+'<br>'+S.skills[j].map(s=>s[0]).join(' · ')
  }
  S.civs.forEach((v,j)=>$('civ'+j).onclick=()=>choose(j));choose(choice)
+ $('count').onchange=()=>{
+  $('teamHint').hidden=!mode().duo
+  $('teamHint').textContent=net?'입장 순서대로 1·2번째는 A팀, 3·4번째는 B팀입니다.':'AI 한 명과 팀을 이뤄 상대 AI 두 명과 대결합니다.'
+ }
  $('back').onclick=closeModal
  if(net){
   $('create').onclick=()=>connect('create');$('join').onclick=()=>connect('join')
   $('room').onkeydown=e=>{if(e.key==='Enter')$('join').click()}
- }else $('start').onclick=()=>start(S.create(1080,+$('difficulty').value,Math.floor(Math.random()*100),Array.from({length:+$('count').value},(_,i)=>(i+choice)%4)),0,false)
+ }else $('start').onclick=()=>start(S.create(1080,+$('difficulty').value,Math.floor(Math.random()*100),Array.from({length:mode().count},(_,i)=>(i+choice)%4),mode().duo),0,false)
 }
 $('single').onclick=()=>setup()
 function guide(){
  modal('플레이 가이드',`<p><b>첫 명령</b><br>일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.</p>
- <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. Q W E R X 또는 아이콘으로 선택하고 전장을 클릭해 사용합니다. 우클릭은 취소입니다. 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
- <p><b>조작</b><br>드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+숫자 부대 지정 · 숫자 호출 · K 스킬 정보 · Space 본부 · 화면 가장자리/방향키/가운데 드래그 이동 · 휠 확대</p>
- <p><b>승리</b><br>상대 본부를 모두 파괴하거나 마지막 6분 동안 중앙 코어를 단독 점령해 90초를 누적하세요. 중립 거점 점령에는 6.5초가 필요합니다. 외곽 거점은 골드를 줍니다. 18분 후에는 동기화 시간, 경험치 순으로 승자를 정합니다.</p><button id="back">돌아가기</button>`,'guide')
+ <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. 1 2 3 4 또는 궁극기 X를 누르거나 아이콘을 선택하고 전장을 클릭해 사용합니다. 공격은 내 본부 또는 전투 병력에서 220 이내에만 가능합니다. 빨간 원은 시전 불가입니다. 일꾼은 스킬 피해를 55% 덜 받습니다. 우클릭은 취소입니다. 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
+ <p><b>조작</b><br>드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+5~9 부대 지정 · 5~9 호출 · K 스킬 정보 · Space 본부 · WASD 또는 가운데 드래그 이동 · 휠 확대/축소 · 배율 클릭으로 초기화</p>
+ <p><b>승리</b><br>상대 본부를 모두 파괴하거나 마지막 6분 동안 중앙 코어를 단독 점령해 90초를 누적하세요. 중립 거점 점령에는 6.5초가 필요합니다. 외곽 거점은 골드를 줍니다. 18분 후에는 동기화 시간, 경험치 순으로 승자를 정합니다. 2대2는 팀 단위로 점령하고 거점 수입을 공유합니다. 우리 팀 본부가 하나라도 남으면 계속 싸울 수 있습니다.</p><button id="back">돌아가기</button>`,'guide')
  $('back').onclick=home?closeModal:pause
 }
 $('guide').onclick=guide
 function result(){
  endShown=true
- const w=g.end.w
- modal(w<0?'무승부':w===me?'승리':'패배',(w>=0?'<b>'+S.names[w]+' · '+S.civs[g.p[w].c][0]+' 승리</b>':'')+'<p>'+g.end.why+' · '+clock(g.t)+'</p>'+g.p.map((p,i)=>'<p style="color:'+colors[i]+'">'+S.names[i]+'　'+S.civs[p.c][0]+'　'+S.ages[p.age]+'　'+Math.floor(p.xp)+' XP　'+Math.floor(p.core)+'초</p>').join('')+'<button id="exit">메인으로</button>','result')
- $('exit').onclick=menu;soundFx(w===me?950:160,.7)
+ const w=g.end.w,won=w>=0&&S.allied(g,w,me)
+ modal(w<0?'무승부':won?'승리':'패배',(w>=0?'<b>'+(g.duo?teamLabel(w):S.names[w]+' · '+S.civs[g.p[w].c][0])+' 승리</b>':'')+'<p>'+g.end.why+' · '+clock(g.t)+'</p>'+g.p.map((p,i)=>'<p style="color:'+colors[S.palette(g,i)]+'">'+playerName(i)+'　'+S.civs[p.c][0]+'　'+S.ages[p.age]+'　'+Math.floor(p.xp)+' XP　'+Math.floor(p.core)+'초</p>').join('')+'<button id="exit">메인으로</button>','result')
+ $('exit').onclick=menu;soundFx(won?950:160,.7)
 }
 function base(){const h=S.home(g,me);if(h)focusAt({x:h.x*.81,y:h.y*.88+15})}
 function cancel(){
@@ -92,7 +115,7 @@ function setTab(n){
  for(const k of n?S.builds:S.troops){
   const s=S.specs[k],b=document.createElement('button');b.id='a_'+k
   b.innerHTML='<canvas width="72" height="60"></canvas>'+s[0]+'<small>♦ '+s[1]+'</small>'
-  Art.icon(b.firstChild,k,me)
+  Art.icon(b.firstChild,k,S.palette(g,me))
   b.onmouseenter=()=>{$('desc').textContent=s[8]+' · '+s[7]+'초　'+(S.can(g,me,k)||'')}
   b.onmouseleave=()=>{$('desc').textContent=n?'시설 선택 후 빈 땅 클릭':'버튼을 누르면 생산을 예약합니다'}
   b.onclick=()=>{
@@ -108,7 +131,8 @@ $('evolve').onclick=()=>send({k:'age'})
 function describe(j){
  const p=mine(),s=S.skills[p.c][j],l=p.lv[j],cap=S.maxRank(p,j)
  const status=!cap?'제국 시대 필요':l===cap?(l===(j===4?2:3)?'최대 레벨':'다음 시대에 강화'):(l?'강화 가능':'해금 가능')
- return '<b>'+hot[j].toUpperCase()+'　'+s[0]+'</b>　Lv.'+l+' / '+(j===4?2:3)+'<br>'+s[4]+(l>1?' · '+([1,3,6,8,11,13,17,18,19].includes(5*p.c+j)?'지속':'효과')+' ×'+(1+.25*(l-1)):'')+'<br>⚡ '+S.costs[j]+'　·　'+(l?S.cd(p,j):s[1]).toFixed(1)+'초　·　'+status+
+ return '<b>'+hot[j].toUpperCase()+'　'+s[0]+'</b>　Lv.'+l+' / '+(j===4?2:3)+'<br>'+s[4]+(l>1?' · '+([6,11,18].includes(5*p.c+j)?'피해·지속':[1,3,8,13,17,19].includes(5*p.c+j)?'지속':'효과')+' ×'+(1+.25*(l-1)):'')+'<br>⚡ '+S.costs[j]+'　·　'+(l?S.cd(p,j):s[1]).toFixed(1)+'초　·　'+status+
+ (S.restricted(p,j)?'<br>사거리 '+S.castRange+' · 내 본부 또는 전투 병력 기준':'')+
  (l&&l<(j===4?2:3)?'<br>다음 레벨　효과 또는 지속 +25%p · 기본 대기 −10%p':'')
 }
 function detail(){
@@ -127,7 +151,7 @@ function use(j){
  const same=aim===j;cancel()
  if(same)return
  if(p.c===0&&j===3||p.c===3&&j===4){send({k:'cast',j});return}
- aim=j;toast('대상 위치 클릭 · 우클릭 취소')
+ aim=j;toast(S.restricted(p,j)?'사거리 '+S.castRange+' · 내 본부나 병력 주변 클릭 · 우클릭 취소':'대상 위치 클릭 · 우클릭 취소')
 }
 function skillBar(){
  cancel()
@@ -136,7 +160,7 @@ function skillBar(){
  $('bar').style.setProperty('--accent',a[3])
  for(let j=0;j<5;j++){
   const el=document.createElement('div')
-  el.innerHTML='<button id="up'+j+'" class="plus" aria-label="해금 또는 강화">+</button><button id="key'+j+'" class="ability" aria-label="'+S.skills[mine().c][j][0]+'"><span>'+a[5][j]+'</span><em id="cool'+j+'"></em><small>'+hot[j].toUpperCase()+'</small></button><div id="rank'+j+'"></div>'
+  el.innerHTML='<button id="up'+j+'" class="plus" aria-label="해금 또는 강화">+</button><button id="key'+j+'" class="ability" aria-label="'+hot[j].toUpperCase()+' '+S.skills[mine().c][j][0]+'"><span>'+a[5][j]+'</span><em id="cool'+j+'"></em><small>'+hot[j].toUpperCase()+'</small></button><div id="rank'+j+'"></div>'
   $('bar').append(el)
   $('up'+j).onclick=()=>{send({k:'learn',j});soundFx(840)}
   $('key'+j).onclick=()=>use(j)
@@ -147,12 +171,12 @@ function skillBar(){
 function refresh(){
  const p=mine(),a=S.civs[p.c],next=S.xp[p.age+1],left=g.duration*2/3-g.t
  sel=sel.filter(id=>g.a.some(o=>o.id===id))
- $('stats').innerHTML='<span style="color:'+colors[me]+'">'+a[0]+'</span><span style="color:#ffd569">♦ '+Math.floor(p.m)+'</span><span style="color:#77efff">ϟ '+Math.floor(p.e)+'</span>'
+ $('stats').innerHTML='<span style="color:'+colors[S.palette(g,me)]+'">'+a[0]+'</span><span style="color:#ffd569">♦ '+Math.floor(p.m)+'</span><span style="color:#77efff">ϟ '+Math.floor(p.e)+'</span>'
  $('score').textContent=clock(g.duration-g.t)+(rate>1?' ×'+rate:'')+'　'+(left>0?'코어 개방 '+clock(left):'코어 '+Math.floor(p.core)+' / 90초')
  $('era').textContent=S.ages[p.age]+' 시대　'+Math.floor(p.xp)+(next?' / '+next:'')+' XP'
  $('meter').style.width=(next?Math.min(100,100*(p.xp-S.xp[p.age])/(next-S.xp[p.age])):100)+'%'
  $('evolve').hidden=!next||p.xp<next||p.out
- $('obj').innerHTML=g.p.map((q,i)=>'<div style="color:'+colors[i]+'">'+(i===me?'◆ ':'● ')+S.civs[q.c][0]+'　'+(q.out?'탈락':S.ages[q.age]+(left<=0?' '+Math.floor(q.core)+'초':''))+'</div>').join('')
+ $('obj').innerHTML=g.p.map((q,i)=>'<div style="color:'+colors[S.palette(g,i)]+'">'+(g.duo?teamLabel(i)+' ':'')+(i===me?'◆ ':g.duo&&S.allied(g,me,i)?'◇ ':'● ')+S.civs[q.c][0]+'　'+(q.out?'탈락':S.ages[q.age]+(left<=0?' '+Math.floor(q.core)+'초':''))+'</div>').join('')
  $('points').textContent=p.points?'SP '+p.points:'K'
  $('queue').textContent=p.out?'관전 중':p.q.length?S.specs[p.q[0].k][0]+' 생산 중 · '+p.q.length+'기':sel.length?sel.length+' 선택':''
  for(let j=0;j<5;j++){
@@ -172,7 +196,7 @@ function start(state,i,net){
  previous=null;snapshotAt=performance.now();played.clear();closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
  size();base();army();skillBar();refresh();soundFx(830,.4)
- toast('F 전투 부대 선택  ·  미니맵 우클릭으로 거점 이동')
+ toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+'WASD 이동 · 휠 확대/축소 · F 전투 부대')
 }
 function menu(){
  if(online||session)leave()
@@ -204,9 +228,11 @@ function labels(){
  const ns=g.drop?[...g.nodes,g.drop]:g.nodes
  const html=ns.map((n,i)=>{
   const p=project(n),s=innerHeight/field.height
+  if(p.x < -80||p.x>innerWidth+80||p.y<0||p.y>innerHeight+200)return ''
   const name=n===g.drop?['골드','에너지','수리'][n.type]+' 보급':n.core?'NEXUS CORE':'채집 거점'
+  if(zoom<.55&&!n.core&&!n.contested&&!n.v&&n!==g.drop)return ''
   const progress=n.contested?' · 경합':Math.abs(n.v)<65&&n.v?' '+Math.floor(Math.abs(n.v)/.65)+'%':''
-  return '<div style="left:'+Math.round(p.x)+'px;top:'+Math.round(p.y-s*(n.core?82:n===g.drop?28:60))+'px;color:'+(colors[n.own]||colors[4])+'">'+name+progress+'</div>'
+  return '<div style="left:'+Math.round(p.x)+'px;top:'+Math.round(p.y-s*(n.core?82:n===g.drop?28:60))+'px;color:'+(colors[S.palette(g,n.own)]||colors[4])+'">'+name+progress+'</div>'
  }).join('')
  if(revision!==html){$('labels').innerHTML=html;revision=html}
  const m=$('mini').getContext('2d')
@@ -214,8 +240,8 @@ function labels(){
  for(let x=0;x<360;x++){let h=74*Math.pow(1-Math.pow(Math.abs(x-180)/180,3),1/2.4);m.fillRect(x,78-h,1,2*h)}
  function point(o,r,col){m.fillStyle=col;m.fillRect(180+o.x*.28/g.z-r,78+o.y*.19/g.z-r,2*r,2*r)}
  g.mines.forEach(o=>point(o,3,'#ffbf40'))
- g.a.forEach(o=>point(o,o.k==='hq'?7:S.specs[o.k][4]?2:4,colors[o.i]))
- ns.forEach(o=>point(o,6,colors[o.own]||colors[4]))
+ g.a.forEach(o=>point(o,o.k==='hq'?7:S.specs[o.k][4]?2:4,colors[S.palette(g,o.i)]))
+ ns.forEach(o=>point(o,6,colors[S.palette(g,o.own)]||colors[4]))
  m.strokeStyle='white';m.lineWidth=2;m.strokeRect(180+(cam.x-field.width/2)*.28/g.z,78+(cam.y-field.height/2/Y)*.19/g.z,field.width*.28/g.z,field.height/Y*.19/g.z)
 }
 // Smooth motion between authoritative snapshots; keep command coordinates unchanged.
@@ -256,7 +282,7 @@ function frame(t){
   if(!online){acc+=dt*rate;while(acc>=.1){S.tick(g);acc-=.1}}
    }
  if(!home&&!screenName&&!drag){
-  const dx=edgeX+(keys.arrowright||0)-(keys.arrowleft||0),dy=edgeY+(keys.arrowdown||0)-(keys.arrowup||0)
+  const dx=edgeX+(keys.d||0)-(keys.a||0),dy=edgeY+(keys.s||0)-(keys.w||0)
   if(dx||dy)focusAt({x:cam.x+dx*dt*420/zoom,y:cam.y+dy*dt*520/zoom})
  }
  Art.start(ctx,cam.x,cam.y,field.width,field.height,t/1000,g)
@@ -270,15 +296,19 @@ function frame(t){
   })}
  }
  if(!home&&!paused)audioEvents(t)
- Art.paint(scene,sel,aim>=0?{...world(pointer.x,pointer.y),r:S.radius(mine(),aim)}:build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
+ Art.paint(scene,sel,aim>=0?preview():build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
  if(!home)labels()
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
 setInterval(()=>{if(!home)refresh()},160)
+function preview(){
+ const point=world(pointer.x,pointer.y)
+ return {...point,r:S.radius(mine(),aim),...S.aimInfo(g,me,aim,point)}
+}
 function command(p){
  if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast('F로 전투 부대 또는 C로 일꾼을 선택하세요')
- const e=g.a.filter(o=>o.i!==me&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
+ const e=g.a.filter(o=>!S.allied(g,o.i,me)&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
  const ore=g.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27)
  const node=g.nodes.find(n=>Math.abs(n.x-p.x)<41&&p.y-n.y<45&&p.y-n.y>-100)
  if(send({k:'go',ids:sel,x:node?.x??p.x,y:node?.y??p.y,target:e?.id,ore})){
@@ -293,15 +323,33 @@ $('mini').onpointerdown=e=>{
  const r=$('mini').getBoundingClientRect(),p={x:((e.clientX-r.left)/r.width*360-180)/.28*g.z,y:((e.clientY-r.top)/r.height*156-78)/.19*g.z}
  if(e.button===2){if(aim>=0||build)cancel();else command(p)}else focusAt(p)
 }
-field.onwheel=e=>{
- const p=world(e.x,e.y);zoom=S.clamp(zoom*(e.deltaY<0?1.14:.88),.63,2.25);size()
- const after=world(e.x,e.y);focusAt({x:cam.x+p.x-after.x,y:cam.y+p.y-after.y})
+function zoomTo(value,x=innerWidth/2,y=innerHeight/2){
+ if(home||screenName||drag||g.end)return
+ const p=world(x,y),next=S.clamp(value,minZoom(),2.25)
+ if(next===zoom)return
+ zoom=next;size()
+ const after=world(x,y)
+ focusAt({x:cam.x+p.x-after.x,y:cam.y+p.y-after.y})
 }
+$('out').onclick=()=>zoomTo(zoom/1.25)
+$('in').onclick=()=>zoomTo(zoom*1.25)
+$('zoom').onclick=()=>zoomTo(1)
+document.addEventListener('wheel',e=>{
+ if(home||screenName||g.end||e.target.closest('#detail')||!e.deltaY)return
+ e.preventDefault()
+ pointer={x:e.clientX,y:e.clientY}
+ const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
+ zoomTo(zoom*Math.exp(-S.clamp(delta,-200,200)*.0019),pointer.x,pointer.y)
+},{passive:false})
 field.onpointerdown=e=>{
  if(screenName||g.end)return
  const p=world(e.x,e.y)
  if(aim>=0){
-  if(e.button===2||send({k:'cast',j:aim,...p}))cancel()
+  if(e.button===2)return cancel()
+  if(e.button!==0)return
+  const {error}=S.aimInfo(g,me,aim,p)
+  if(error)return toast(error)
+  if(send({k:'cast',j:aim,...p}))cancel()
   return
  }
  if(build){
@@ -336,8 +384,9 @@ field.onpointerup=e=>{
  }
  sel=[...new Set([...(e.shiftKey?sel:[]),...hits.map(o=>o.id)])];if(sel.length)soundFx(470)
 }
+const keyOf=e=>e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()
 onkeydown=e=>{
- const k=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()
+ const k=keyOf(e)
  if(k==='escape'){
   if(screenName==='result')return
   if(screenName==='waiting'||screenName==='lobby')return menu()
@@ -346,10 +395,11 @@ onkeydown=e=>{
   return pause()
  }
  if(home||screenName||g.end)return
+ if(e.metaKey||e.altKey||e.ctrlKey&&!/^[1-9x]$/.test(k))return
  if(k===' '){e.preventDefault();base()}
  keys[k]=1
  if(e.repeat)return
- if(/^[1-9]$/.test(k)){
+ if(/^[5-9]$/.test(k)){
   if(e.ctrlKey){e.preventDefault();squads[k]=sel.slice();toast(k+'번 부대 지정 · '+sel.length+'기')}
   else{
    const prev=sel;sel=(squads[k]||[]).filter(id=>g.a.some(o=>o.id===id))
@@ -370,7 +420,7 @@ onkeydown=e=>{
  }
 
 }
-onkeyup=e=>keys[e.key.toLowerCase()]=0
+onkeyup=e=>keys[keyOf(e)]=0
 onmousemove=e=>{
  edgeX=e.clientX<7?-1:e.clientX>innerWidth-7?1:0
  edgeY=e.clientY<7?-1:e.clientY>innerHeight-7?1:0
@@ -397,11 +447,11 @@ async function connect(action){
  if(action==='join'&&!/^[A-F0-9]{6}$/.test(code))return toast('6자리 방 코드를 확인하세요')
  $('create').disabled=$('join').disabled=true
  try{
-  const data=await request(action,{code,c:choice,count:+$('count').value})
+  const data=await request(action,{code,c:choice,...mode()})
   if(screenName!=='lobby'){request('leave',data).catch(()=>{});return}
   session=data
   if(data.count===4)Art.prepare({z:2})
-  modal('상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
+  modal(data.duo?'2 vs 2 · '+(data.i<2?'A팀':'B팀')+' 대기 중':'상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
   $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.code);toast('코드 복사 완료')}catch{toast('코드를 직접 선택해 복사하세요')}}
   $('cancel').onclick=menu
   const channel=stream=new EventSource('/api/events?'+new URLSearchParams({code:data.code,token:data.token}))
@@ -416,7 +466,7 @@ async function connect(action){
    if(channel!==stream)return
    const state=JSON.parse(evt.data)
    if(state.lobby){
-    $('members').textContent=state.lobby.length+' / '+state.count+'명　'+state.lobby.map(c=>S.civs[c][0]).join(' · ')
+    $('members').textContent=state.lobby.length+' / '+state.count+'명　'+state.lobby.map((c,i)=>(state.duo?(i<2?'A ':'B '):'')+S.civs[c][0]).join(' · ')
     return
    }
    if(state.expired){menu();toast('대기 시간이 만료되었습니다');return}
