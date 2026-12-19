@@ -206,3 +206,47 @@ test('teams compare total XP at timeout; simultaneous HQ loss draws',()=>{
  const h=duoGame();for(let i=0;i<4;i++)S.home(h,i).h=0
  S.tick(h);assert.equal(h.end.w,-1)
 })
+
+test('quick matchmaking isolates private, FFA and team queues',{timeout:10000},async t=>{
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'}})
+ t.after(()=>child.kill())
+ const port=String((await once(child.stdout,'data'))[0]).trim().split(' ').at(-1)
+ const root='http://127.0.0.1:'+port
+ const post=async(action,data)=>{const r=await fetch(root+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});return {status:r.status,...await r.json()}}
+ const privateRoom=await post('create',{c:0,count:2,duo:false})
+ const a=await post('quick',{c:1,count:2,duo:false})
+ const four=await post('quick',{c:2,count:4,duo:false})
+ const teams=await post('quick',{c:3,count:4,duo:true})
+ const b=await post('quick',{c:0,count:2,duo:false})
+ assert.equal(a.code,b.code);assert.equal(b.i,1)
+ assert.notEqual(a.code,privateRoom.code)
+ assert.notEqual(a.code,four.code)
+ assert.notEqual(four.code,teams.code)
+ assert.equal(a.quick,true)
+ assert.equal((await post('join',{code:a.code,c:0})).status,400)
+ const sockets=await Promise.all([a,b].map(q=>fetch(root+'/api/events?'+new URLSearchParams(q))))
+ t.after(()=>sockets.forEach(s=>s.body.cancel().catch(()=>{})))
+ assert.ok(sockets.every(s=>s.status===200))
+ for(const u of [a,b,privateRoom,four,teams])await post('leave',u)
+})
+test('quick cancel retains others and reindexes waiting seats',{timeout:10000},async t=>{
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'}})
+ t.after(()=>child.kill())
+ const port=String((await once(child.stdout,'data'))[0]).trim().split(' ').at(-1)
+ const root='http://127.0.0.1:'+port
+ const post=async(action,data)=>{const r=await fetch(root+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});return {status:r.status,...await r.json()}}
+ const one=await post('quick',{c:0,count:4,duo:true})
+ const two=await post('quick',{c:1,count:4,duo:true})
+ assert.equal(two.i,1)
+ await post('leave',one)
+ const three=await post('quick',{c:2,count:4,duo:true})
+ assert.equal(two.code,three.code)
+ assert.equal(three.i,1)
+ const four=await post('quick',{c:3,count:4,duo:true})
+ assert.equal(four.i,2)
+ const fifth=await post('quick',{c:0,count:4,duo:true})
+ assert.equal(fifth.i,3)
+ const fresh=await post('quick',{c:0,count:4,duo:true})
+ assert.notEqual(fresh.code,two.code)
+ for(const u of [two,three,four,fifth,fresh])await post('leave',u)
+})

@@ -62,3 +62,10 @@ article{width:min(456px,95vw);padding:28px;max-height:95vh;overflow:auto;border-
 .ability.locked span{filter:grayscale(1);opacity:.44}
 .ability.armed{outline:2px solid var(--aqua);box-shadow:0 0 14px #82fff85e}
 #labels{overflow:hidden}
+#matchDivider{margin:15px 0 8px;text-align:center;color:#87aab8;font-size:12px;letter-spacing:1px}
+#matchPulse{text-align:center;font:bold 52px monospace;color:var(--aqua);margin:12px auto 2px;animation:matchPulse 2s ease-in-out infinite;filter:drop-shadow(0 0 9px #6fffe77a)}
+#quick{margin-top:16px}
+#quick small{font-size:11px;letter-spacing:0}
+#members[aria-live]{text-align:center;color:var(--gold);font:bold 15px monospace}
+@keyframes matchPulse{0%,100%{opacity:.5;transform:scale(.88) rotate(-9deg)}50%{opacity:1;transform:scale(1.08) rotate(9deg)}}
+@media(prefers-reduced-motion:reduce){#matchPulse{animation:none}}

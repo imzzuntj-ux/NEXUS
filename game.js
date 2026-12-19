@@ -68,7 +68,7 @@ const playerName=i=>(g.duo?teamLabel(i)+' · ':'')+S.names[S.palette(g,i)]
 const mode=()=>({count:$('count').value==='duo'?4:+$('count').value,duo:$('count').value==='duo'})
 function setup(net=false){
  const civil=S.civs.map((v,j)=>'<button id="civ'+j+'" style="--accent:'+v[3]+'"><b>'+v[4]+'</b>'+v[0]+'</button>').join('')
- const network='<button class="primary" id="create">새 방 만들기</button><div class="row"><input id="room" maxlength="6" placeholder="방 코드"><button id="join">참가</button></div>'
+ const network='<button class="primary" id="quick">⚡ 빠른 대전 <small>자동 매칭</small></button><div id="matchDivider">또는 친구와 플레이</div><button id="create">비공개 방 만들기</button><div class="row"><input id="room" maxlength="6" placeholder="방 코드"><button id="join">참가</button></div>'
  modal(net?'온라인 대전':'싱글 플레이','<div class="choices">'+civil+'</div><p id="perk"></p><label>경기 방식</label><select id="count"><option value="4">4인 개인전 · 여명의 대륙</option><option value="duo">2 vs 2 · 팀전</option><option value="2">1 vs 1 · 군도</option></select><div id="teamHint" hidden></div>'+
  (net?network:'<label>AI 난이도</label><select id="difficulty"><option value="1">쉬움</option><option value="2" selected>보통</option><option value="3">어려움</option></select><button class="primary" id="start">전투 시작　▶</button>')+
  '<button id="back">돌아가기</button>',net?'lobby':'setup')
@@ -85,7 +85,7 @@ function setup(net=false){
  }
  $('back').onclick=closeModal
  if(net){
-  $('create').onclick=()=>connect('create');$('join').onclick=()=>connect('join')
+  $('quick').onclick=()=>connect('quick');$('create').onclick=()=>connect('create');$('join').onclick=()=>connect('join')
   $('room').onkeydown=e=>{if(e.key==='Enter')$('join').click()}
  }else $('start').onclick=()=>start(S.create(1080,+$('difficulty').value,Math.floor(Math.random()*100),Array.from({length:mode().count},(_,i)=>(i+choice)%4),mode().duo),0,false)
 }
@@ -445,14 +445,17 @@ function leave(){
 async function connect(action){
  const code=$('room').value.trim().toUpperCase()
  if(action==='join'&&!/^[A-F0-9]{6}$/.test(code))return toast('6자리 방 코드를 확인하세요')
- $('create').disabled=$('join').disabled=true
+ $('quick').disabled=$('create').disabled=$('join').disabled=true
  try{
   const data=await request(action,{code,c:choice,...mode()})
   if(screenName!=='lobby'){request('leave',data).catch(()=>{});return}
   session=data
   if(data.count===4)Art.prepare({z:2})
-  modal(data.duo?'2 vs 2 · '+(data.i<2?'A팀':'B팀')+' 대기 중':'상대 대기 중','<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>','waiting')
-  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.code);toast('코드 복사 완료')}catch{toast('코드를 직접 선택해 복사하세요')}}
+  const quick=data.quick===true
+  const title=quick?'빠른 대전 · 상대 찾는 중':data.duo?'2 vs 2 · '+(data.i<2?'A팀':'B팀')+' 대기 중':'상대 대기 중'
+  const body=quick?'<div id="matchPulse" aria-hidden="true">◈</div><p>같은 경기 방식을 선택한 플레이어를 찾고 있습니다.<br>인원이 모이면 자동으로 시작합니다.</p><p id="members" aria-live="polite"></p><button id="cancel">매칭 취소</button>':'<p>같은 서버의 친구에게 아래 코드를 알려주세요.</p><p id="members"></p><div id="code">'+data.code+'</div><button id="copy">코드 복사</button><button id="cancel">방 나가기</button>'
+  modal(title,body,'waiting')
+  if(!quick)$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(data.code);toast('코드 복사 완료')}catch{toast('코드를 직접 선택해 복사하세요')}}
   $('cancel').onclick=menu
   const channel=stream=new EventSource('/api/events?'+new URLSearchParams({code:data.code,token:data.token}))
   let retry
@@ -466,7 +469,10 @@ async function connect(action){
    if(channel!==stream)return
    const state=JSON.parse(evt.data)
    if(state.lobby){
-    $('members').textContent=state.lobby.length+' / '+state.count+'명　'+state.lobby.map((c,i)=>(state.duo?(i<2?'A ':'B '):'')+S.civs[c][0]).join(' · ')
+    if(Number.isInteger(state.seat)){data.i=state.seat;if(session)session.i=state.seat}
+    if($('members'))$('members').textContent=state.quick?
+     state.lobby.length+' / '+state.count+'명 매칭 중 · '+(state.duo?'2대2 팀전':state.count===2?'1대1':'4인 개인전'):
+     state.lobby.length+' / '+state.count+'명　'+state.lobby.map((c,i)=>(state.duo?(i<2?'A ':'B '):'')+S.civs[c][0]).join(' · ')
     return
    }
    if(state.expired){menu();toast('대기 시간이 만료되었습니다');return}
@@ -474,7 +480,7 @@ async function connect(action){
    else {previous=new Map(g.a.map(o=>[o.id,o]));snapshotAt=performance.now();g=state}
    if(g.end){channel.close();refresh()}
   }
- }catch(e){toast(e.message);if($('create'))$('create').disabled=$('join').disabled=false}
+ }catch(e){toast(e.message);if($('create'))$('quick').disabled=$('create').disabled=$('join').disabled=false}
 }
 $('multi').onclick=()=>{
  if(location.protocol==='file:'){

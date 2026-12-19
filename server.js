@@ -8,6 +8,11 @@ function snapshot(key,value){
  return typeof value==='number'?Math.round(value*1000)/1000:value
 }
 const random=n=>crypto.randomBytes(n).toString('hex').toUpperCase()
+function removeWaiting(r,i){
+ r.streams[i]?.end()
+ for(const field of ['civs','tokens','streams','last','orders'])r[field].splice(i,1)
+ r.sent=0;r.size=-1
+}
 const assets=new Map(['index.html','game.js','sim.js','art.js','style.css'].map(path=>['/'+path,fs.readFileSync(__dirname+'/'+path)]))
 const server=http.createServer(async(req,res)=>{
  const answer=(data,status=200)=>{
@@ -19,7 +24,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true,version:'0.4.0'})
+  if(key==='/health')return answer({ok:true,version:'0.5.0'})
   if(assets.has(key)){
    res.setHeader('Cache-Control','no-cache')
    res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css'})[key.split('.')[1]]+'; charset=utf-8')
@@ -30,20 +35,29 @@ const server=http.createServer(async(req,res)=>{
   let body=''
   for await(const chunk of req){body+=chunk;if(body.length>4096)return fail('명령이 너무 큽니다',413)}
   const data=events?Object.fromEntries(url.searchParams):JSON.parse(body)
-  if(['/api/create','/api/join'].includes(key)&&![0,1,2,3].includes(data.c))return fail('문명을 선택하세요')
-  if(key==='/api/create'){
-   if(![2,4].includes(data.count)||(data.duo&&data.count!==4))return fail('인원 오류')
-   if(rooms.size>=64)return fail('방이 가득 찼습니다')
+  if(['/api/create','/api/join','/api/quick'].includes(key)&&![0,1,2,3].includes(data.c))return fail('문명을 선택하세요')
+  if(key==='/api/create'||key==='/api/quick'){
+   if(![2,4].includes(data.count)||(data.duo&&data.count!==4)||typeof data.duo!=='boolean')return fail('인원 오류')
+   const duo=data.duo===true,quick=key==='/api/quick'
+   if(quick){
+    const entry=[...rooms].find(([,q])=>q.quick&&!q.g&&q.count===data.count&&q.duo===duo&&q.tokens.length<q.count&&Date.now()-q.birth<600000)
+    if(entry){
+     const [code,q]=entry,token=random(18)
+     q.civs.push(data.c);q.tokens.push(token);q.streams.push(null);q.last.push(Date.now());q.orders.push(0)
+     return answer({code,token,i:q.tokens.length-1,duo,count:q.count,quick:true})
+    }
+   }
+   if(rooms.size>=64)return fail('대기열과 대전방이 가득 찼습니다')
    let code=random(3)
    while(rooms.has(code))code=random(3)
    const token=random(18)
-   const duo=data.duo===true
-   rooms.set(code,{duo,count:data.count,civs:[data.c],tokens:[token],streams:[],last:[Date.now()],birth:Date.now(),orders:[0,0,0,0]})
-   return answer({code,token,i:0,duo,count:data.count})
+   rooms.set(code,{quick,duo,count:data.count,civs:[data.c],tokens:[token],streams:[null],last:[Date.now()],birth:Date.now(),orders:[0]})
+   return answer({code,token,i:0,duo,count:data.count,quick})
   }
   const {code,token,order}=data,r=rooms.get(code)
   if(!r)return fail('방을 찾을 수 없습니다',404)
   if(key==='/api/join'){
+   if(r.quick)return fail('빠른 대전은 방 코드로 참가할 수 없습니다')
    if(r.g||r.tokens.length>=r.count)return fail('이미 시작한 경기입니다')
    const id=random(18);r.civs.push(data.c);r.tokens.push(id);r.last.push(Date.now())
    return answer({code,token:id,i:r.tokens.length-1,duo:r.duo,count:r.count})
@@ -54,13 +68,18 @@ const server=http.createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
    res.write('retry: 1200\n\n')
    r.streams[i]?.end();r.streams[i]=res
-   res.on('close',()=>{if(r.streams[i]===res){r.streams[i]=null;r.last[i]=Date.now()}})
+   res.on('close',()=>{
+    const seat=r.tokens.indexOf(token)
+    if(seat>=0&&r.streams[seat]===res){r.streams[seat]=null;r.last[seat]=Date.now()}
+   })
    if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j]))r.g=S.create(1080,0,crypto.randomInt(128),r.civs,r.duo)
    return
   }
   if(key==='/api/leave'){
-   if(!r.g)remove(code,r)
-   else if(!r.g.end)S.eliminate(r.g,i)
+   if(!r.g){
+    if(r.quick){removeWaiting(r,i);if(!r.tokens.length)rooms.delete(code)}
+    else remove(code,r)
+   }else if(!r.g.end)S.eliminate(r.g,i)
    return answer({})
   }
   if(key==='/api/order'&&r.g&&order&&typeof order.k==='string'){
@@ -78,12 +97,16 @@ function remove(code,r){
 setInterval(()=>{
  const now=Date.now()
  for(const [code,r] of rooms){
-  r.orders=[0,0,0,0]
+  r.orders=r.tokens.map(()=>0)
   if(!r.g){
-   if(now-r.birth>600000||r.last.some((v,i)=>!r.streams[i]&&now-v>15000)){remove(code,r);continue}
+   if(r.quick)for(let j=r.tokens.length-1;j>=0;j--){
+    if(!r.streams[j]&&now-r.last[j]>15000)removeWaiting(r,j)
+   }
+   if(!r.tokens.length){remove(code,r);continue}
+   if(now-r.birth>600000||!r.quick&&r.last.some((v,i)=>!r.streams[i]&&now-v>15000)){remove(code,r);continue}
    if(!r.sent||now-r.sent>=900||r.size!==r.civs.length){
     r.sent=now;r.size=r.civs.length
-    for(const s of r.streams)if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count,duo:r.duo})+'\n\n')
+    r.streams.forEach((s,j)=>{if(s&&!s.writableNeedDrain)s.write('data: '+JSON.stringify({lobby:r.civs,count:r.count,duo:r.duo,quick:r.quick,seat:j})+'\n\n')})
    }
    continue
   }
