@@ -24,7 +24,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true,version:'0.7.0'})
+  if(key==='/health')return answer({ok:true,version:'0.8.0'})
   if(assets.has(key)){
    res.setHeader('Cache-Control','no-cache')
    res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','txt':'text/plain','xml':'application/xml'})[key.split('.')[1]]+'; charset=utf-8')
