@@ -4,15 +4,16 @@ const field=$('field'),ctx=field.getContext('2d'),S=Sim,Y=Art.Y
 const colors=['#76e5ff','#ff927f','#d5a0ff','#91ffb5','#ffdc84']
 let g=S.create(),me=0,home=true,online=false,paused=false,screenName='',zoom=1,cam={x:-420,y:0},sel=[],tab=0,build='',pointer={x:0,y:0},drag=null
 let squads={},rate=1,keys={},last=0,acc=0,muted=false,sound,toastTimer,revision='',endShown=false
-const world=(x,y)=>({x:cam.x+(x/innerWidth-.5)*field.width,y:cam.y+(y/innerHeight-.5)*field.height/Y})
-const project=o=>({x:innerWidth*(.5+(o.x-cam.x)/field.width),y:innerHeight*(.5+(o.y-cam.y)*Y/field.height)})
+const viewRect=()=>{const r=field.getBoundingClientRect?.();return r&&r.width&&r.height?r:{left:0,top:0,width:innerWidth,height:innerHeight}}
+const world=(x,y,r=viewRect())=>({x:cam.x+((x-r.left)/r.width-.5)*field.width,y:cam.y+((y-r.top)/r.height-.5)*field.height/Y})
+const project=(o,r=viewRect())=>({x:r.left+r.width*(.5+(o.x-cam.x)/field.width),y:r.top+r.height*(.5+(o.y-cam.y)*Y/field.height)})
 const clock=t=>[Math.floor(Math.max(0,t)/60),Math.floor(Math.max(0,t)%60)].map(n=>String(n).padStart(2,'0')).join(':')
 const mine=()=>g.p[me]
 const touchQuery=matchMedia('(pointer: coarse)')
 let inputPreference='auto'
 try{inputPreference=localStorage.getItem('nexus-input')||'auto'}catch{}
 let touchMode=inputPreference==='touch'||(inputPreference!=='pc'&&(touchQuery.matches||/iPad|iPhone|Android/i.test(navigator.userAgent)))
-let boxMode=false,mapOrder=false
+let boxMode=true,mapOrder=false,addMode=false,selectionDraft=null,groupOpen=false,visualUnits=null,selectionRevision=0
 function updateInput(){
  document.body.classList.toggle('touch-mode',touchMode)
  $('inputMode').textContent=touchMode?'터치 조작 · PC 모드로 전환':'PC 조작 · 터치 모드로 전환'
@@ -20,17 +21,19 @@ function updateInput(){
 function switchInput(){
  touchMode=!touchMode;inputPreference=touchMode?'touch':'pc'
  try{localStorage.setItem('nexus-input',inputPreference)}catch{}
- edgeX=edgeY=0;keys={};resetTouch();setModes(false,false);updateInput();size()
+ edgeX=edgeY=0;keys={};abortInput();setModes(true,false);setAdd(false);updateInput();size()
 }
 updateInput()
 $('inputMode').onclick=switchInput
 touchQuery.addEventListener?.('change',()=>{
  if(inputPreference==='auto'){touchMode=touchQuery.matches||/iPad|iPhone|Android/i.test(navigator.userAgent);updateInput();size()}
 })
-function setModes(box=false,map=false){
+function setModes(box=boxMode,map=false){
  boxMode=box;mapOrder=map
+ $('boxMode').textContent=box?'드래그: 선택':'드래그: 이동'
  $('boxMode').setAttribute('aria-pressed',String(boxMode));$('mapOrder').setAttribute('aria-pressed',String(mapOrder))
 }
+function setAdd(value){addMode=value;$('addMode').setAttribute('aria-pressed',String(value))}
 const baseScale=()=>touchMode?Math.max(.68,Math.min(innerWidth/650,innerHeight/350,1.6)):Math.max(.8,Math.min(innerWidth/720,innerHeight/390))
 function minZoom(){
  const fit=Math.min(innerWidth/(1300*g.z),innerHeight/(630*g.z))
@@ -48,7 +51,7 @@ function size(){
   $('in').disabled=zoom>=2.25
  }
 }
-onresize=size;size()
+onresize=()=>{abortInput();size()};size()
 function focusAt(o){
  const bound=(v,max)=>S.clamp(v,-max,max)
  const w=Math.max(0,650*g.z-field.width/2),h=Math.max(0,315*g.z-field.height/2)
@@ -80,7 +83,7 @@ function logo(){
 }
 logo()
 function modal(t,body,name){
- screenName=name;keys={};drag=null;resetTouch();$('selectBox').hidden=true
+ screenName=name;keys={};abortInput();closeGroups();$('selectBox').hidden=true
  $('overlay').hidden=false;$('modal').innerHTML='<h2>'+t+'</h2>'+body
 }
 function closeModal(){screenName='';$('overlay').hidden=true;paused=false;last=performance.now()}
@@ -114,7 +117,7 @@ function setup(net=false){
 }
 $('single').onclick=()=>setup()
 function guide(){
- const controls=touchMode?'병력을 탭해 선택하고 빈 땅 또는 적을 탭해 이동/공격합니다. 한 손가락으로 드래그하면 카메라가 이동하고 두 손가락으로 확대·축소합니다. 범위 선택을 누른 뒤 드래그하면 여러 병력을 선택할 수 있습니다. 지도 명령을 누른 뒤 미니맵을 탭하면 병력을 보냅니다. 스킬을 길게 누르거나 SP/정보 버튼을 탭해 설명을 확인하세요. 취소 버튼으로 선택과 조준을 해제합니다.':'드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+5~9 부대 지정 · 5~9 호출 · K 스킬 정보 · Space 본부 · WASD 또는 가운데 드래그 이동 · 휠 확대/축소 · 배율 클릭으로 초기화'
+ const controls=touchMode?'병력을 탭해 선택하고 빈 땅 또는 적을 탭해 이동/공격합니다. 한 손가락 드래그로 바로 여러 병력을 선택합니다. 드래그: 선택 버튼으로 카메라 이동 모드를 전환할 수 있고 두 손가락으로 카메라 이동과 확대·축소가 가능합니다. 추가 선택을 켜면 기존 병력에 추가됩니다. 부대 관리에서 5~9번 그룹을 저장·호출하거나 정지 명령을 내릴 수 있습니다. 이동·공격 버튼을 누른 뒤 전장 또는 미니맵을 탭하면 아군이 겹쳐 있는 장소에도 명령을 내릴 수 있습니다. 스킬을 길게 누르거나 SP/정보 버튼을 탭해 설명을 확인하세요. 취소 버튼으로 선택과 조준을 해제합니다.':'드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+5~9 부대 지정 · 5~9 호출 · T 정지 · K 스킬 정보 · Space 본부 · WASD 또는 가운데 드래그 이동 · 휠 확대/축소 · 배율 클릭으로 초기화'
  modal('플레이 가이드',`<p><b>첫 명령</b><br>${touchMode?'일꾼은 자동으로 골드를 모읍니다. 전투 부대 버튼으로 병력을 선택하고 거점을 탭하세요. 건설에서 생산소를 건설하고 생산 메뉴에서 광선병을 생산하세요.':'일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.'}</p>
  <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. 1 2 3 4 또는 궁극기 X를 누르거나 아이콘을 선택하고 전장을 클릭해 사용합니다. 공격은 내 본부 또는 전투 병력에서 220 이내에만 가능합니다. 빨간 원은 시전 불가입니다. 일꾼은 스킬 피해를 55% 덜 받습니다. ${touchMode?'취소 버튼으로 조준을 해제합니다.':'우클릭은 취소입니다.'} 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
  <p><b>조작</b><br>${controls}</p>
@@ -130,7 +133,7 @@ function result(){
 }
 function base(){const h=S.home(g,me);if(h)focusAt({x:h.x*.81,y:h.y*.88+15})}
 function cancel(){
- aim=-1;build='';tab=-1;setModes(false,false);$('tray').hidden=true;$('detail').hidden=true
+ aim=-1;build='';tab=-1;selectionRevision++;setModes();closeGroups();$('tray').hidden=true;$('detail').hidden=true
  $('tip').hidden=true;hover=-1;field.style.cursor='crosshair'
 }
 function setTab(n){
@@ -188,16 +191,18 @@ function skillBar(){
   $('bar').append(el)
   $('up'+j).onclick=()=>{send({k:'learn',j});soundFx(840)}
   const button=$('key'+j)
-  let timer,held=false
+  let timer,held=false,pressPoint=null
   const stop=()=>clearTimeout(timer)
   button.onpointerdown=e=>{
-   held=false
+   held=false;pressPoint=null
    if(e.pointerType==='touch'||e.pointerType==='pen'){
-    button.setPointerCapture(e.pointerId)
+    try{button.setPointerCapture(e.pointerId)}catch{}
+    pressPoint={x:e.clientX,y:e.clientY}
     timer=setTimeout(()=>{held=true;hover=j;$('tip').innerHTML=describe(j);$('tip').hidden=false},450)
    }
   }
-  button.onpointerup=button.onpointercancel=button.onlostpointercapture=stop
+  button.onpointermove=e=>{if(pressPoint&&Math.hypot(e.clientX-pressPoint.x,e.clientY-pressPoint.y)>10){stop();held=true}}
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>{stop();pressPoint=null}
   button.onclick=()=>{if(held){held=false;return}use(j)}
   el.onmouseenter=()=>{if(touchMode)return;hover=j;setTimeout(()=>{if(hover===j){$('tip').innerHTML=describe(j);$('tip').hidden=false}},200)}
   el.onmouseleave=()=>{if(touchMode)return;hover=-1;$('tip').hidden=true}
@@ -205,7 +210,7 @@ function skillBar(){
 }
 function refresh(){
  const p=mine(),a=S.civs[p.c],next=S.xp[p.age+1],left=g.duration*2/3-g.t
- sel=sel.filter(id=>g.a.some(o=>o.id===id))
+ sel=sel.filter(id=>g.a.some(o=>o.id===id&&o.i===me&&o.h>0))
  $('stats').innerHTML='<span style="color:'+colors[S.palette(g,me)]+'">'+a[0]+'</span><span style="color:#ffd569">♦ '+Math.floor(p.m)+'</span><span style="color:#77efff">ϟ '+Math.floor(p.e)+'</span>'
  $('score').textContent=clock(g.duration-g.t)+(rate>1?' ×'+rate:'')+'　'+(left>0?'코어 개방 '+clock(left):'코어 '+Math.floor(p.core)+' / 90초')
  $('era').textContent=S.ages[p.age]+' 시대　'+Math.floor(p.xp)+(next?' / '+next:'')+' XP'
@@ -213,7 +218,7 @@ function refresh(){
  $('evolve').hidden=!next||p.xp<next||p.out
  $('obj').innerHTML=g.p.map((q,i)=>'<div style="color:'+colors[S.palette(g,i)]+'">'+(g.duo?teamLabel(i)+' ':'')+(i===me?'◆ ':g.duo&&S.allied(g,me,i)?'◇ ':'● ')+S.civs[q.c][0]+'　'+(q.out?'탈락':S.ages[q.age]+(left<=0?' '+Math.floor(q.core)+'초':''))+'</div>').join('')
  $('points').textContent=p.points?'SP '+p.points:touchMode?'정보':'K'
- $('queue').textContent=p.out?'관전 중':p.q.length?S.specs[p.q[0].k][0]+' 생산 중 · '+p.q.length+'기':sel.length?sel.length+' 선택':''
+ $('queue').textContent=p.out?'관전 중':(sel.length?sel.length+'기 선택':'')+(p.q.length?(sel.length?' · ':'')+S.specs[p.q[0].k][0]+' 생산 중 '+p.q.length+'기':'')
  for(let j=0;j<5;j++){
   const l=p.lv[j]
   $('up'+j).hidden=!p.points||l>=S.maxRank(p,j)||p.out
@@ -230,12 +235,12 @@ function refresh(){
 function start(state,i,net){
  previous=null;snapshotAt=performance.now();played.clear();closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
- compact=touchMode;size();base();army();skillBar();refresh();soundFx(830,.4)
- toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+(touchMode?'탭 명령 · 드래그 이동 · 두 손가락 확대/축소':'WASD 이동 · 휠 확대/축소 · F 전투 부대'))
+ visualUnits=null;abortInput();setModes(true,false);setAdd(false);compact=touchMode;size();base();army();skillBar();refresh();soundFx(830,.4)
+ toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+(touchMode?'탭 명령 · 드래그 범위 선택 · 두 손가락 이동/확대':'WASD 이동 · 휠 확대/축소 · F 전투 부대'))
 }
 function menu(){
  if(online||session)leave()
- cancel();closeModal();home=true;online=false;g=S.create();sel=[];build='';$('labels').innerHTML='';$('toast').hidden=true
+ abortInput();cancel();closeModal();home=true;online=false;g=S.create();sel=[];visualUnits=null;build='';$('labels').innerHTML='';$('toast').hidden=true
  $('home').hidden=false;$('hud').hidden=true;$('pause').hidden=true;size()
 }
 function pause(){
@@ -261,9 +266,27 @@ function send(order){
 }
 function selectBots(){cancel();sel=g.a.filter(o=>o.i===me&&o.k==='bot').map(o=>o.id);build=''}
 $('workers').onclick=()=>{selectBots();toast('일꾼 '+sel.length+'기 선택')}
-$('boxMode').onclick=()=>{const next=!boxMode;cancel();setModes(next,false);if(next)toast('드래그해서 병력 범위를 선택하세요')}
-$('mapOrder').onclick=()=>{const next=!mapOrder;cancel();setModes(false,next);if(next)toast('미니맵을 탭해 선택한 병력을 이동하세요')}
-$('clearTouch').onclick=()=>{const active=aim>=0||build||boxMode||mapOrder||tab>=0||!$('detail').hidden||!$('tip').hidden;cancel();if(!active)sel=[];refresh()}
+$('boxMode').onclick=()=>{abortInput();const next=!boxMode;cancel();setModes(next,false);toast(next?'드래그하여 병력 선택':'드래그하여 화면 이동')}
+$('addMode').onclick=()=>{setAdd(!addMode);toast(addMode?'추가 선택 켜짐':'추가 선택 꺼짐')}
+$('mapOrder').onclick=()=>{const next=!mapOrder;cancel();setModes(boxMode,next);if(next)toast('전장 또는 미니맵을 탭해 이동·공격 명령')}
+$('clearTouch').onclick=()=>{const active=aim>=0||build||mapOrder||tab>=0||groupOpen||!$('detail').hidden||!$('tip').hidden;abortInput();cancel();setAdd(false);if(!active)sel=[];refresh()}
+const mobileIds=ids=>g.a.filter(o=>o.i===me&&o.h>0&&S.specs[o.k][4]&&ids.includes(o.id)).map(o=>o.id)
+function closeGroups(){groupOpen=false;$('groupPanel').hidden=true}
+function stopUnits(){const ids=mobileIds(sel);if(!ids.length)return toast('먼저 병력을 선택하세요');send({k:'stop',ids});toast(ids.length+'기 정지 명령')}
+function saveGroup(k){const ids=mobileIds(sel);if(!ids.length)return toast('저장할 병력을 선택하세요');squads[k]=ids;toast(k+'번 부대 저장 · '+ids.length+'기');if(groupOpen)renderGroups()}
+function recallGroup(k){
+ const next=mobileIds(squads[k]||[]),again=next.length&&next.length===sel.length&&next.every(id=>sel.includes(id))
+ if(!next.length)return toast(k+'번 부대가 비어 있습니다')
+ cancel();sel=next
+ if(again){const a=g.a.filter(o=>next.includes(o.id));focusAt({x:a.reduce((v,o)=>v+o.x,0)/a.length,y:a.reduce((v,o)=>v+o.y,0)/a.length})}
+ toast(k+'번 부대 · '+sel.length+'기')
+}
+function renderGroups(){
+ $('groupSlots').innerHTML=[5,6,7,8,9].map(k=>'<div class="groupSlot"><b>'+k+'</b><span>'+mobileIds(squads[k]||[]).length+'기</span><button id="loadGroup'+k+'">호출</button><button id="saveGroup'+k+'">저장</button></div>').join('')
+ for(const k of [5,6,7,8,9]){$('loadGroup'+k).onclick=()=>recallGroup(k);$('saveGroup'+k).onclick=()=>saveGroup(k)}
+}
+$('groups').onclick=()=>{const open=!groupOpen;cancel();if(open){groupOpen=true;$('groupPanel').hidden=false;renderGroups()}}
+$('groupClose').onclick=closeGroups;$('halt').onclick=()=>{stopUnits();closeGroups()}
 function labels(){
  const ns=g.drop?[...g.nodes,g.drop]:g.nodes
  const html=ns.map((n,i)=>{
@@ -322,8 +345,8 @@ function frame(t){
  if(!home&&!paused&&!g.end){
   if(!online){acc+=dt*rate;while(acc>=.1){S.tick(g);acc-=.1}}
    }
- if(!home&&!screenName&&!drag&&!touchMode&&!touches.size){
-  const dx=edgeX+(keys.d||0)-(keys.a||0),dy=edgeY+(keys.s||0)-(keys.w||0)
+ if(!home&&!screenName&&!drag&&!touches.size){
+  const dx=(touchMode?0:edgeX)+(keys.d||0)-(keys.a||0),dy=(touchMode?0:edgeY)+(keys.s||0)-(keys.w||0)
   if(dx||dy)focusAt({x:cam.x+dx*dt*420/zoom,y:cam.y+dy*dt*520/zoom})
  }
  Art.start(ctx,cam.x,cam.y,field.width,field.height,t/1000,g)
@@ -337,7 +360,8 @@ function frame(t){
   })}
  }
  if(!home&&!paused)audioEvents(t)
- Art.paint(scene,sel,aim>=0?preview():build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
+ visualUnits=online?new Map(scene.a.map(o=>[o.id,o])):null
+ Art.paint(scene,selectionDraft??sel,aim>=0?preview():build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
  if(!home&&(t-lastLabels>(touchMode?90:32))){labels();lastLabels=t}
  requestAnimationFrame(frame)
 }
@@ -347,23 +371,68 @@ function preview(){
  const point=world(pointer.x,pointer.y)
  return {...point,r:S.radius(mine(),aim),...S.aimInfo(g,me,aim,point)}
 }
-function command(p){
- if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast(touchMode?'전투 부대 또는 일꾼을 선택하세요':'F로 전투 부대 또는 C로 일꾼을 선택하세요')
- const extra=touchMode?9*field.width/innerWidth:0
- const e=g.a.filter(o=>!S.allied(g,o.i,me)&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)+extra).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
- const ore=g.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27)
+// Unit hit regions follow the rendered sprite rather than only its ground anchor.
+function rendered(o){return visualUnits?.get(o.id)||o}
+function hitBox(o,rect=viewRect(),touch=false){
+ const q=project(rendered(o),rect),sx=rect.width/field.width,sy=rect.height/field.height
+ const mobile=!!S.specs[o.k][4],large=o.k==='tank',hq=o.k==='hq'
+ const half=Math.max(touch?10:7,(mobile?(large?20:15):hq?47:32)*sx)
+ const top=Math.max(touch?16:9,(mobile?(large?31:23):hq?91:59)*sy)
+ const bottom=Math.max(4,(mobile?8:19)*sy)
+ return {left:q.x-half,right:q.x+half,top:q.y-top,bottom:q.y+bottom,cx:q.x,cy:q.y-top*.43}
+}
+function hitPoint(o,point,rect,touch){const h=hitBox(o,rect,touch);return point.x>=h.left&&point.x<=h.right&&point.y>=h.top&&point.y<=h.bottom}
+function closestUnit(point,predicate,touch=false){
+ const rect=viewRect()
+ return g.a.filter(o=>o.h>0&&predicate(o)&&hitPoint(o,point,rect,touch)).sort((a,b)=>{
+  const score=o=>{const h=hitBox(o,rect,touch);return Math.hypot(point.x-h.cx,point.y-h.cy)}
+  return Number(!S.specs[a.k][4])-Number(!S.specs[b.k][4])||score(a)-score(b)
+ })[0]
+}
+function withinBox(start,end,touch=false){
+ const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y),rect=viewRect()
+ return g.a.filter(o=>{
+  if(o.i!==me||o.h<=0||!S.specs[o.k][4])return false
+  const h=hitBox(o,rect,touch)
+  return h.left<=r&&h.right>=l&&h.top<=b&&h.bottom>=t
+ }).map(o=>o.id)
+}
+function combined(ids,base,add){return [...new Set([...(add?base:[]),...ids])]}
+function drawBox(start,end,base,add,touch){
+ const b=$('selectBox');b.hidden=false
+ Object.assign(b.style,{left:Math.min(start.x,end.x)+'px',top:Math.min(start.y,end.y)+'px',width:Math.abs(start.x-end.x)+'px',height:Math.abs(start.y-end.y)+'px'})
+ selectionDraft=combined(withinBox(start,end,touch),base,add)
+ $('selectCount').textContent=selectionDraft.length+'기'
+}
+function finishBox(start,end,base,add,touch){
+ const ids=combined(withinBox(start,end,touch),base,add)
+ cancel();sel=ids;selectionDraft=null
+ if(ids.length)soundFx(470)
+ toast(ids.length+'기 선택')
+}
+function command(p,point=null,touch=false){
+ const ids=mobileIds(sel)
+ if(!ids.length)return toast(touchMode?'전투 부대 또는 일꾼을 선택하세요':'F로 전투 부대 또는 C로 일꾼을 선택하세요')
+ const e=point?closestUnit(point,o=>!S.allied(g,o.i,me),touch):g.a.filter(o=>!S.allied(g,o.i,me)&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
+ const ore=g.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27+(touch?7:0))
  const node=g.nodes.find(n=>Math.abs(n.x-p.x)<41&&p.y-n.y<45&&p.y-n.y>-100)
- if(send({k:'go',ids:sel,x:node?.x??p.x,y:node?.y??p.y,target:e?.id,ore})){
-  if(ore>=0&&g.a.some(o=>o.k==='bot'&&sel.includes(o.id)))toast(ore%2===1?'고순도 광맥 채굴 지시':'광맥 채굴 지시')
-  soundFx(760);const pos=project(node||p),mark=document.createElement('div')
+ if(send({k:'go',ids,x:e?.x??node?.x??p.x,y:e?.y??node?.y??p.y,target:e?.id,ore:e?-1:ore})){
+  if(ore>=0&&!e&&g.a.some(o=>o.k==='bot'&&ids.includes(o.id)))toast(ore%2===1?'고순도 광맥 채굴 지시':'광맥 채굴 지시')
+  soundFx(760);const pos=project(e||node||p),mark=document.createElement('div')
   mark.style.cssText='position:absolute;pointer-events:none;border-radius:50%;border:2px solid #deffff;width:36px;height:19px;left:'+(pos.x-18)+'px;top:'+(pos.y-9)+'px'
-  document.body.append(mark);mark.animate([{transform:'scale(1.5)'},{transform:'scale(.4)',opacity:0}],400);setTimeout(()=>mark.remove(),400)
+  document.body.append(mark);mark.animate?.([{transform:'scale(1.5)'},{transform:'scale(.4)',opacity:0}],400);setTimeout(()=>mark.remove(),400)
  }
 }
 field.oncontextmenu=$('mini').oncontextmenu=e=>e.preventDefault()
 $('mini').onpointerdown=e=>{
+ if(home||screenName||g.end)return
+ e.preventDefault()
  const r=$('mini').getBoundingClientRect(),p={x:((e.clientX-r.left)/r.width*360-180)/.28*g.z,y:((e.clientY-r.top)/r.height*156-78)/.19*g.z}
- if(e.button===2||(touchMode&&mapOrder)){if(aim>=0||build)cancel();else command(p);setModes(false,false)}else focusAt(p)
+ if(e.button===2||mapOrder){
+  if(aim>=0||build)cancel()
+  else command(p)
+  setModes()
+ }else focusAt(p)
 }
 function zoomTo(value,x=innerWidth/2,y=innerHeight/2){
  if(home||screenName||drag||g.end)return
@@ -383,22 +452,28 @@ document.addEventListener('wheel',e=>{
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
  zoomTo(zoom*Math.exp(-S.clamp(delta,-200,200)*.0019),pointer.x,pointer.y)
 },{passive:false})
-// Touch gestures are kept separate from mouse input. A pinch or pan never sends a command.
+// Shared drag selection, pointer capture and gesture lifecycle.
 const touches=new Map()
-let gesture=null
-function resetTouch(){touches.clear();gesture=null;$('selectBox').hidden=true}
+let gesture=null,targetPending=false
+function resetTouch(){touches.clear();gesture=null;selectionDraft=null;$('selectBox').hidden=true}
+function abortInput(){drag=null;resetTouch()}
 const touchPoint=e=>({x:e.clientX,y:e.clientY})
 const touchDistance=(a,b)=>Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))
 const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
+function capture(e){try{field.setPointerCapture(e.pointerId)}catch{}}
+function panBy(from,to){
+ const r=viewRect()
+ focusAt({x:cam.x+(from.x-to.x)*field.width/r.width,y:cam.y+(from.y-to.y)*field.height/r.height/Y})
+}
 function touchDown(e){
  if(home||screenName||g.end)return
- e.preventDefault();field.setPointerCapture(e.pointerId)
+ e.preventDefault();capture(e);$('tip').hidden=true;hover=-1
  const point=touchPoint(e);touches.set(e.pointerId,point);pointer=point
- if(touches.size===1)gesture={start:point,last:point,moved:false,mode:boxMode?'box':'pan'}
- else {
+ if(touches.size===1)gesture={start:point,last:point,moved:false,base:sel.slice(),add:addMode,mode:boxMode&&aim<0&&!build?'box':'pan'}
+ else{
   const [a,b]=touches.values()
   gesture={mode:'pinch',distance:touchDistance(a,b),mid:midpoint(a,b)}
-  $('selectBox').hidden=true
+  selectionDraft=null;$('selectBox').hidden=true
  }
 }
 function touchMove(e){
@@ -415,34 +490,44 @@ function touchMove(e){
   return
  }
  if(gesture.mode==='pinch'||gesture.mode==='blocked')return
- if(Math.hypot(point.x-gesture.start.x,point.y-gesture.start.y)>9)gesture.moved=true
+ if(Math.hypot(point.x-gesture.start.x,point.y-gesture.start.y)>6)gesture.moved=true
  if(!gesture.moved)return
- if(gesture.mode==='box'){
-  const b=$('selectBox');b.hidden=false
-  Object.assign(b.style,{left:Math.min(gesture.start.x,point.x)+'px',top:Math.min(gesture.start.y,point.y)+'px',width:Math.abs(gesture.start.x-point.x)+'px',height:Math.abs(gesture.start.y-point.y)+'px'})
- }else{
-  focusAt({x:cam.x+(gesture.last.x-point.x)*field.width/innerWidth,y:cam.y+(gesture.last.y-point.y)*field.height/innerHeight/Y})
- }
+ if(gesture.mode==='box')drawBox(gesture.start,point,gesture.base,gesture.add,true)
+ else panBy(gesture.last,point)
  gesture.last=point
 }
-function touchTap(point){
+function targetAt(point){
+ if(targetPending)return
  const p=world(point.x,point.y)
+ let order
  if(aim>=0){
   const {error}=S.aimInfo(g,me,aim,p)
   if(error)return toast(error)
-  if(send({k:'cast',j:aim,...p}))cancel()
-  return
- }
- if(build){if(send({k:build,...p}))cancel();return}
- const radius=11*field.width/innerWidth
- const score=o=>Math.hypot(o.x-p.x,(o.y-p.y)*Y-(S.specs[o.k][4]?8:26))
- const own=g.a.filter(o=>o.i===me&&score(o)<(S.specs[o.k][4]?16:39)+radius).sort((a,b)=>score(a)-score(b))
- if(own.length){
-  sel=[own[0].id]
-  if(!S.specs[own[0].k][4])setTab(0)
-  else {cancel();soundFx(470)}
- }else if(sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))command(p)
- else {sel=[];cancel()}
+  order={k:'cast',j:aim,...p}
+ }else if(build)order={k:build,...p}
+ else return
+ if(!online){if(send(order))cancel();return}
+ const rev=selectionRevision
+ targetPending=true
+ request('order',{...session,order}).then(()=>{if(rev===selectionRevision)cancel()}).catch(e=>toast(e.message)).finally(()=>{targetPending=false})
+}
+function selectOne(hit,add=false){
+ if(!hit){if(!add){cancel();sel=[]}return}
+ if(add&&!S.specs[hit.k][4])return
+ const next=combined([hit.id],sel,add)
+ if(!S.specs[hit.k][4]){if(tab!==0)setTab(0);sel=next}
+ else{cancel();sel=next;soundFx(470)}
+}
+function touchTap(point,add=addMode){
+ if(aim>=0||build)return targetAt(point)
+ if(mapOrder){command(world(point.x,point.y),point,true);setModes();return}
+ const hit=closestUnit(point,o=>o.i===me,true)
+ // Prefer an explicit enemy target over a nearby friendly tap hit region.
+ const enemy=closestUnit(point,o=>!S.allied(g,o.i,me),true)
+ if(enemy&&mobileIds(sel).length&&!hit&&!add)return command(world(point.x,point.y),point,true)
+ if(hit)return selectOne(hit,add)
+ if(mobileIds(sel).length&&!add)return command(world(point.x,point.y),point,true)
+ if(!add){cancel();sel=[]}
 }
 function touchUp(e){
  if(!touches.has(e.pointerId))return
@@ -455,63 +540,47 @@ function touchUp(e){
  }
  resetTouch()
  if(!done||screenName||g.end||done.mode==='pinch'||done.mode==='blocked')return
- if(done.mode==='box'){
-  if(done.moved){
-   sel=g.a.filter(o=>{
-    if(o.i!==me||!S.specs[o.k][4])return false
-    const p=project(o),y=p.y-8
-    return (point.x-p.x)*(done.start.x-p.x)<=0&&(point.y-y)*(done.start.y-y)<=0
-   }).map(o=>o.id)
-   soundFx(470);toast(sel.length+'기 선택')
-  }else touchTap(point)
-  setModes(false,false)
- }else if(!done.moved)touchTap(point)
+ const moved=done.moved||Math.hypot(point.x-done.start.x,point.y-done.start.y)>6
+ if(done.mode==='box'&&moved)finishBox(done.start,point,done.base,done.add,true)
+ else if(!moved)touchTap(point,done.add)
 }
 field.onpointerdown=e=>{
  if(e.pointerType==='touch'||e.pointerType==='pen')return touchDown(e)
- if(screenName||g.end)return
- const p=world(e.x,e.y)
- if(aim>=0){
-  if(e.button===2)return cancel()
-  if(e.button!==0)return
-  const {error}=S.aimInfo(g,me,aim,p)
-  if(error)return toast(error)
-  if(send({k:'cast',j:aim,...p}))cancel()
-  return
+ if(home||screenName||g.end||drag)return
+ const point=touchPoint(e);pointer=point
+ if(e.button===2){
+  if(aim>=0||build)return cancel()
+  return command(world(point.x,point.y),point)
  }
- if(build){
-  if(e.button===2||send({k:build,...p}))cancel()
-  return
- }
- if(e.button===2)return command(p)
- field.setPointerCapture(e.pointerId)
- drag={x:e.x,y:e.y,pan:e.button===1||e.altKey,cam:{...cam}}
+ if(e.button!==0&&e.button!==1)return
+ e.preventDefault();capture(e)
+ const pan=e.button===1||e.altKey
+ drag={id:e.pointerId,start:point,last:point,mode:pan?'pan':aim>=0||build?'target':'box',base:sel.slice(),add:!!e.shiftKey,moved:false}
 }
 field.onpointermove=e=>{
  if(e.pointerType==='touch'||e.pointerType==='pen')return touchMove(e)
- pointer={x:e.x,y:e.y}
- if(!drag)return
- if(drag.pan)return focusAt({x:drag.cam.x+(drag.x-e.x)*field.width/innerWidth,y:drag.cam.y+(drag.y-e.y)*field.height/innerHeight/Y})
- let b=$('selectBox');b.hidden=false
- Object.assign(b.style,{left:Math.min(drag.x,e.x)+'px',top:Math.min(drag.y,e.y)+'px',width:Math.abs(drag.x-e.x)+'px',height:Math.abs(drag.y-e.y)+'px'})
+ const point=touchPoint(e);pointer=point
+ if(!drag||drag.id!==e.pointerId)return
+ if(Math.hypot(point.x-drag.start.x,point.y-drag.start.y)>4)drag.moved=true
+ if(!drag.moved)return
+ if(drag.mode==='pan')panBy(drag.last,point)
+ else if(drag.mode==='box')drawBox(drag.start,point,drag.base,drag.add,false)
+ drag.last=point
 }
-field.onpointercancel=()=>{drag=null;resetTouch();$('selectBox').hidden=true}
+field.onpointercancel=abortInput
+field.onlostpointercapture=e=>{if(touches.has(e.pointerId)||drag?.id===e.pointerId)abortInput()}
 field.onpointerup=e=>{
  if(e.pointerType==='touch'||e.pointerType==='pen')return touchUp(e)
- if(!drag)return
- const d=drag;field.onpointercancel()
- if(d.pan)return
- const p=world(e.x,e.y),own=g.a.filter(o=>o.i===me)
- let hits=[]
- if(Math.hypot(e.x-d.x,e.y-d.y)>6){
-  hits=own.filter(o=>{const s=project(o);return S.specs[o.k][4]&&(e.x-s.x)*(d.x-s.x)<=0&&(e.y-s.y+8)*(d.y-s.y+8)<=0})
- }else{
-  const score=o=>Math.hypot(o.x-p.x,(o.y-p.y)*Y-(S.specs[o.k][4]?8:19))
-  hits=own.filter(o=>score(o)<(S.specs[o.k][4]?16:36)).sort((a,b)=>score(a)-score(b)).slice(0,1)
-  if(hits.length&&!S.specs[hits[0].k][4])setTab(0)
- }
- sel=[...new Set([...(e.shiftKey?sel:[]),...hits.map(o=>o.id)])];if(sel.length)soundFx(470)
+ if(!drag||drag.id!==e.pointerId)return
+ const d=drag,point=touchPoint(e)
+ abortInput()
+ if(home||screenName||g.end||d.mode==='pan')return
+ const moved=d.moved||Math.hypot(point.x-d.start.x,point.y-d.start.y)>4
+ if(d.mode==='target'){if(!moved)targetAt(point);return}
+ if(moved)finishBox(d.start,point,d.base,d.add||e.shiftKey,false)
+ else selectOne(closestUnit(point,o=>o.i===me),d.add||e.shiftKey)
 }
+setModes(true,false);setAdd(false)
 const keyOf=e=>e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()
 onkeydown=e=>{
  const k=keyOf(e)
@@ -519,7 +588,7 @@ onkeydown=e=>{
   if(screenName==='result')return
   if(screenName==='waiting'||screenName==='lobby')return menu()
   if(screenName)return closeModal()
-  if(build||aim>=0||tab>=0||!$('detail').hidden)return cancel()
+  if(build||aim>=0||tab>=0||groupOpen||mapOrder||!$('detail').hidden){abortInput();return cancel()}
   return pause()
  }
  if(home||screenName||g.end)return
@@ -528,13 +597,9 @@ onkeydown=e=>{
  keys[k]=1
  if(e.repeat)return
  if(/^[5-9]$/.test(k)){
-  if(e.ctrlKey){e.preventDefault();squads[k]=sel.slice();toast(k+'번 부대 지정 · '+sel.length+'기')}
-  else{
-   const prev=sel;sel=(squads[k]||[]).filter(id=>g.a.some(o=>o.id===id))
-   if(!sel.length)toast('Ctrl + '+k+'로 부대를 지정하세요')
-   else if(prev[0]===sel[0])focusAt(g.a.find(o=>o.id===sel[0]))
-  }
+  e.preventDefault();if(e.ctrlKey)saveGroup(k);else recallGroup(k)
  }
+ if(k==='t')stopUnits()
  if(k==='h')base()
  if(k==='f')army()
  if(k==='c')selectBots()
@@ -555,7 +620,7 @@ onmousemove=e=>{
  edgeY=e.clientY<7?-1:e.clientY>innerHeight-7?1:0
 }
 document.addEventListener('mouseleave',()=>{edgeX=edgeY=0})
-onblur=()=>{edgeX=edgeY=0;keys={};field.onpointercancel();if(!home&&!online&&!screenName)pause()}
+onblur=()=>{edgeX=edgeY=0;keys={};abortInput();if(!home&&!online&&!screenName)pause()}
 
 // Rooms use the same simulation as offline play. Only orders leave the client.
 let session=null,stream=null

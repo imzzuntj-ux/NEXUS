@@ -278,6 +278,7 @@ test('touch input selects units, pans, pinches, box-selects and targets skills w
  function move(x,y,id){f.onpointermove(event(x,y,id))}
  function up(x,y,id){f.onpointerup(event(x,y,id))}
  const original=run('JSON.stringify(g.a.map(o=>o.goal))')
+ run('setModes(false,false)')
  down(410,100);move(470,100);up(470,100)
  assert.equal(run('JSON.stringify(g.a.map(o=>o.goal))'),original)
  const zoom=run('zoom')
@@ -291,7 +292,7 @@ test('touch input selects units, pans, pinches, box-selects and targets skills w
  run('setModes(true,false)')
  down(pos.x-40,pos.y-40);move(pos.x+40,pos.y+30);up(pos.x+40,pos.y+30)
  assert.ok(run('sel.length>0'))
- assert.equal(run('boxMode'),false)
+ assert.equal(run('boxMode'),true)
  run('S.cmd(g,0,{k:"learn",j:0});use(0)')
  const basePos=run('project(S.home(g,0))')
  down(basePos.x+40,basePos.y);up(basePos.x+40,basePos.y)
@@ -320,4 +321,76 @@ test('search discovery assets and final authoritative seat after queue cancellat
   const n=Number(buff.match(/event: seat\ndata: (\d+)/)[1]);reader.cancel().catch(()=>{});return n
  }
  assert.deepEqual(await Promise.all([seat(secondResponse),seat(thirdResponse)]),[0,1])
+})
+
+test('PC and touch precision selection across zoom, maps and drag directions; additive and saved groups',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),noop=()=>{}
+ const ctx2d=new Proxy({}, {get:()=>noop,set:()=>true}),els=new Map()
+ function element(){return {style:{setProperty:noop},classList:{toggle:noop},setAttribute:noop,setPointerCapture:noop,getContext:()=>ctx2d,append:noop,animate:noop,remove:noop,hidden:true}}
+ const get=id=>{if(!els.has(id))els.set(id,element());return els.get(id)}
+ const globals={Sim:S,Art:{Y:.63,icon:noop},document:{getElementById:get,body:element(),addEventListener:noop,createElement:element},
+  navigator:{userAgent:'Android'},matchMedia:()=>({matches:true,addEventListener:noop}),innerWidth:844,innerHeight:390,
+  performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},requestAnimationFrame:noop,setInterval:noop,setTimeout:()=>0,clearTimeout:noop,console,
+  onresize:null,onkeydown:null,onkeyup:null,onmousemove:null,onblur:null}
+ const sandbox=vm.createContext(globals),run=script=>vm.runInContext(script,sandbox)
+ run(fs.readFileSync('game.js','utf8'))
+ get('field').getBoundingClientRect=()=>({left:5,top:8,width:834,height:374})
+ get('mini').getBoundingClientRect=()=>({left:0,top:0,width:360,height:156})
+ const f=get('field')
+ const evt=(x,y,type,id=1,extra={})=>({x,y,clientX:x,clientY:y,pointerId:id,pointerType:type,button:0,shiftKey:false,preventDefault:noop,...extra})
+ const gesture=(a,b,type,extra={})=>{
+  f.onpointerdown(evt(a.x,a.y,type,1,extra));f.onpointermove(evt(b.x,b.y,type,1,extra))
+  const preview=run('selectionDraft?.length??0')
+  f.onpointerup(evt(b.x,b.y,type,1,extra))
+  return preview
+ }
+ for(const type of ['mouse','touch'])for(const civs of [[0,1],[0,1,2,3]] )for(const scale of [.7,1,1.8]){
+  run('home=false;online=false;g=S.create(1080,0,0,'+JSON.stringify(civs)+');me=0;cam={x:0,y:0};zoom='+scale+';size();sel=[];visualUnits=null;setModes(true,false);setAdd(false);')
+  run('S.units(g,0).forEach((o,i)=>Object.assign(o,{x:-60+i*60,y:0}));S.units(g,1).forEach((o,i)=>Object.assign(o,{x:-30+i*30,y:0}));')
+  const points=run('S.units(g,0).map(o=>project(o))')
+  // Select the upper half of two sprites only, not their ground anchors.
+  const h=run('S.units(g,0).slice(0,2).map(o=>hitBox(o,viewRect(),'+(type==='touch')+'))')
+  const a={x:h[0].cx-2,y:Math.max(h[0].top,h[1].top)+2},b={x:h[1].cx+2,y:Math.min(h[0].cy,h[1].cy)}
+  assert.equal(gesture(b,a,type),2,type+' '+scale+' preview')
+  assert.equal(run('sel.length'),2)
+  assert.ok(run('sel.every(id=>g.a.some(o=>o.id===id&&o.i===0))'))
+  assert.equal(run('boxMode'),true)
+  // Add one more by drag; retain the original two.
+  if(type==='touch')run('setAdd(true)')
+  const third=points[2]
+  gesture({x:third.x-2,y:third.y-25*scale},{x:third.x+2,y:third.y+4},type,{shiftKey:true})
+  assert.equal(run('sel.length'),3)
+  assert.equal(run('mobileIds(sel).length'),3)
+  run('saveGroup(5);sel=[];recallGroup(5)')
+  assert.equal(run('sel.length'),3)
+  run('S.units(g,0).forEach(o=>o.goal={x:100,y:0});stopUnits()')
+  assert.ok(run('S.units(g,0).every(o=>o.goal===null)'))
+  // Starting a pinch during a drag must not commit the preview selection or move units.
+  if(type==='touch'){
+   run('setAdd(false);sel=[]')
+   f.onpointerdown(evt(a.x,a.y,type,1));f.onpointermove(evt(b.x,b.y,type,1))
+   f.onpointerdown(evt(b.x+40,b.y,type,2))
+   f.onpointermove(evt(b.x+70,b.y,type,2));f.onpointerup(evt(b.x+70,b.y,type,2));f.onpointerup(evt(b.x,b.y,type,1))
+   assert.equal(run('sel.length'),0);assert.equal(run('selectionDraft'),null)
+  }
+ }
+ // Production, placement, target cancel and minimap movement use the same UI paths.
+ run('g=S.create(1080,0,0,[0,1]);me=0;home=false;online=false;zoom=1;size();base();setAdd(false);setModes(true,false);army();')
+ run('setTab(0)');assert.equal(run('tab'),0)
+ run('send({k:"scout"})');assert.equal(run('mine().q[0].k'),'scout')
+ run('setTab(1);cancel();build="bay"')
+ const place=run('project({x:-315,y:-73})')
+ f.onpointerdown(evt(place.x,place.y,'touch'));f.onpointerup(evt(place.x,place.y,'touch'))
+ assert.ok(run('g.a.some(o=>o.k==="bay"&&o.i===0)'))
+ assert.equal(run('build'),'')
+ run('S.cmd(g,0,{k:"learn",j:0});use(0)')
+ gesture({x:400,y:120},{x:470,y:125},'mouse')
+ assert.equal(run('aim'),0);assert.equal(run('mine().cool[0]'),0)
+ run('cancel();army();setModes(true,true)')
+ get('mini').onpointerdown(evt(190,80,'touch'))
+ assert.ok(run('S.units(g,0).some(o=>o.goal)'));assert.equal(run('mapOrder'),false)
+ run('setModes(false,false);army();setAdd(false);')
+ const before=run('JSON.stringify(cam)')
+ gesture({x:470,y:150},{x:400,y:150},'touch')
+ assert.notEqual(run('JSON.stringify(cam)'),before)
 })

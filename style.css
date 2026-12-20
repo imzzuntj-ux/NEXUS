@@ -171,3 +171,38 @@ html,body{overscroll-behavior:none}
  .touch-mode #orders{width:clamp(110px,20vw,160px)}
  .touch-mode #tip{bottom:calc(100% + 39px);padding:6px;font-size:11px;line-height:1.4}
 }
+
+/* Reliable hit-area feedback and touch control parity. */
+#selectBox{z-index:3;border:1.5px solid #92fff3;background:#63f7e51f;box-shadow:0 0 0 1px #062a36a3,inset 0 0 12px #83ffe61d}
+#selectCount{position:absolute;left:0;top:-24px;white-space:nowrap;background:#092535ee;color:#bafff1;border:1px solid #73f9d999;font:bold 12px monospace;padding:3px 6px}
+#groupPanel{z-index:4;right:12px;bottom:130px;width:min(310px,92vw);padding:12px}
+.groupHead{display:flex;align-items:center;justify-content:space-between;color:var(--gold)}
+.groupHead button{min-width:36px;min-height:34px;padding:3px}
+#groupPanel p{font-size:12px;color:#bad1df;margin:6px 0 8px}
+.groupSlot{display:grid;grid-template-columns:25px 1fr 65px 65px;align-items:center;gap:4px;margin:4px 0;font-size:12px}
+.groupSlot button{min-height:35px;font-size:12px;padding:5px}
+#halt{width:100%;min-height:38px;margin-top:7px;font-size:13px}
+.touch-mode #touchTools{width:max-content;max-width:calc(100vw - var(--safeL) - var(--safeR));gap:3px}
+.touch-mode #touchTools button{padding:3px 6px;font-size:11px;min-height:38px}
+.touch-mode #touchTools button#boxMode{min-width:76px}
+.touch-mode #groupPanel{right:var(--safeR);bottom:calc(var(--safeB) + 100px);max-height:calc(100dvh - 115px - env(safe-area-inset-bottom));overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+.touch-mode .groupSlot button{min-height:40px}
+.touch-mode #groupPanel #halt{min-height:40px}
+@media (orientation:portrait) and (max-width:760px){
+ .touch-mode #touchTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));bottom:calc(var(--safeB) + 252px);width:calc(100vw - var(--safeL) - var(--safeR))}
+ .touch-mode #touchTools button{min-height:36px;font-size:11px;white-space:normal}
+ .touch-mode #groupPanel{bottom:calc(var(--safeB) + 123px);max-height:calc(100dvh - 145px - env(safe-area-inset-bottom))}
+ .touch-mode #tip{bottom:calc(100% + 320px)}
+}
+@media (orientation:landscape) and (max-height:480px){
+ .touch-mode #touchTools{max-width:calc(100vw - var(--safeL) - var(--safeR) - 4px)}
+ .touch-mode #touchTools button{font-size:10px;min-height:34px;padding:3px 5px}
+}
+@media (orientation:portrait) and (max-width:760px){
+ .touch-mode #touchTools{bottom:calc(var(--safeB) + 269px)}
+}
+@media (orientation:landscape) and (max-width:700px){
+ .touch-mode #touchTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:calc(100vw - clamp(113px,20vw,170px) - clamp(110px,20vw,160px) - var(--safeL) - var(--safeR) - 12px)}
+ .touch-mode #touchTools button{white-space:normal;font-size:10px;min-width:0;padding:2px}
+ .touch-mode #touchTools button#boxMode{min-width:0}
+}

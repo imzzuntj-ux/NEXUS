@@ -7,7 +7,7 @@
 <link rel="canonical" href="https://nexus-civilizations.onrender.com/">
 <meta property="og:type" content="website"><meta property="og:title" content="NEXUS · 문명의 여명"><meta property="og:description" content="고대 4대 문명의 무료 온라인 RTS. 문명을 발전시키고 실시간 대전을 즐기세요."><meta property="og:url" content="https://nexus-civilizations.onrender.com/"><link rel="stylesheet" href="style.css"></head>
 <body>
-<canvas id="field"></canvas><div id="labels"></div><div id="selectBox" hidden></div>
+<canvas id="field"></canvas><div id="labels"></div><div id="selectBox" hidden><span id="selectCount"></span></div>
 <div id="home">
  <main>
  <div class="over"><i></i> CIVILIZATIONS <span>/</span> RTS</div>
@@ -20,7 +20,7 @@
  </nav>
  <button id="inputMode" class="modeToggle" type="button"></button>
  </main>
- <footer><span> NEXUS　 /　 v0.6.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
+ <footer><span> NEXUS　 /　 v0.7.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
 </div>
 <section id="hud" hidden>
  <div id="stats" class="panel"></div>
@@ -33,7 +33,8 @@
   <div id="bar"></div><button id="skills" title="문명 능력 K"><span id="points"></span></button>
   <div id="tip" class="panel" hidden></div>
  </div>
- <div id="touchTools" aria-label="터치 조작"><button id="boxMode" aria-pressed="false">범위 선택</button><button id="workers">일꾼</button><button id="mapOrder" aria-pressed="false">지도 명령</button><button id="clearTouch">취소</button></div>
+ <div id="touchTools" aria-label="터치 조작"><button id="boxMode" aria-pressed="true" title="드래그 선택/카메라 이동 전환">드래그: 선택</button><button id="addMode" aria-pressed="false">추가 선택</button><button id="workers">일꾼</button><button id="mapOrder" title="선택한 병력에 전장 또는 미니맵 명령" aria-pressed="false">이동·공격</button><button id="groups">부대 관리</button><button id="clearTouch">취소</button></div>
+ <div id="groupPanel" class="panel" hidden><div class="groupHead"><b>부대 관리</b><button id="groupClose" aria-label="닫기">×</button></div><p>부대를 저장하거나 불러옵니다.</p><div id="groupSlots"></div><button id="halt">선택한 병력 정지</button></div>
  <div id="detail" class="panel" hidden></div>
  <div id="orders" class="panel"><div id="queue"></div><div class="row"><button id="build">건설 <kbd>B</kbd></button><button id="train">생산 <kbd>P</kbd></button></div>
  <div id="tray" class="panel" hidden><div id="actions"></div><div id="desc"></div></div>
