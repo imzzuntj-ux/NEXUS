@@ -69,3 +69,105 @@ article{width:min(456px,95vw);padding:28px;max-height:95vh;overflow:auto;border-
 #members[aria-live]{text-align:center;color:var(--gold);font:bold 15px monospace}
 @keyframes matchPulse{0%,100%{opacity:.5;transform:scale(.88) rotate(-9deg)}50%{opacity:1;transform:scale(1.08) rotate(9deg)}}
 @media(prefers-reduced-motion:reduce){#matchPulse{animation:none}}
+
+/* Desktop HUD stays the default; touch layouts share the same game. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+#homeDesc{font-size:13px;line-height:1.6;color:#bdd5e1;margin:15px 0 0;max-width:32em}
+#inputMode{margin-top:18px;background:transparent;color:#b8d6e3;font-size:12px;padding:9px 12px;border-color:#91d4dc40}
+#touchTools{display:none}
+kbd{font:inherit;opacity:.8}
+html,body{overscroll-behavior:none}
+.touch-mode{--safeT:max(6px,env(safe-area-inset-top));--safeR:max(7px,env(safe-area-inset-right));--safeB:max(7px,env(safe-area-inset-bottom));--safeL:max(7px,env(safe-area-inset-left));-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.touch-mode button{touch-action:manipulation}
+.touch-mode #field,.touch-mode #mini{touch-action:none}
+.touch-mode #home{background:linear-gradient(90deg,#031422f2,#031925bc 52%,#061c2e22),linear-gradient(0deg,#0313289e,transparent 40%)}
+.touch-mode main{left:max(5%,var(--safeL));width:min(450px,84vw);top:50%}
+.touch-mode #logo{width:min(100%,380px);margin:12px 0}
+.touch-mode nav{width:100%;margin-top:28px;gap:8px}
+.touch-mode nav button{min-height:52px}
+.touch-mode #inputMode{min-height:40px}
+.touch-mode article{width:min(510px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));max-height:calc(100dvh - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:18px;overscroll-behavior:contain;touch-action:pan-y}
+.touch-mode article h2{margin-bottom:12px;font-size:20px}
+.touch-mode article button,.touch-mode article input,.touch-mode article select{min-height:44px;font-size:14px}
+.touch-mode article input{font-size:16px;user-select:text}
+.touch-mode #perk{min-height:0}
+.touch-mode article p{margin:9px 0;line-height:1.6}
+.touch-mode .choices button{font-size:14px;padding:7px}
+.touch-mode aside{top:var(--safeT);right:var(--safeR);gap:4px;z-index:2}
+.touch-mode aside button{width:40px;height:40px;font-size:18px}
+.touch-mode #full{display:none}
+.touch-mode #stats{top:var(--safeT);left:var(--safeL);height:40px;gap:8px;padding:6px 8px;font-size:13px}
+.touch-mode #score{top:var(--safeT);left:50%;transform:translateX(-50%);height:40px;min-width:0;white-space:nowrap;padding:5px 9px;font-size:12px}
+.touch-mode #obj{left:var(--safeL);top:calc(var(--safeT) + 46px);width:auto;font-size:10px;padding:4px 6px;line-height:1.5;opacity:.91}
+.touch-mode #notice{top:calc(var(--safeT) + 46px);font-size:11px;max-width:40vw;white-space:normal;text-align:center}
+.touch-mode #toast{max-width:min(90vw,420px);white-space:normal;text-align:center;bottom:48%;font-size:12px}
+.touch-mode #labels div{font-size:10px;padding:2px 4px}
+.touch-mode #miniWrap{left:var(--safeL);bottom:var(--safeB);width:clamp(126px,20vw,220px);height:auto;padding:5px}
+.touch-mode #mini{height:49px;min-height:49px;margin-bottom:3px}
+.touch-mode #miniWrap .row button{height:36px;padding:2px;font-size:11px}
+.touch-mode kbd{display:none}
+.touch-mode #magnify{bottom:calc(100% + 4px);gap:3px}
+.touch-mode #magnify button{min-width:40px;height:36px;padding:3px}
+.touch-mode #magnify #zoom{min-width:48px;font-size:11px}
+.touch-mode #powers{bottom:var(--safeB);left:50%;width:clamp(270px,42vw,355px);transform:translateX(-50%);padding:7px 8px 5px}
+.touch-mode #evolution{height:19px;margin-bottom:19px;gap:5px;font-size:10px;letter-spacing:-.1px}
+.touch-mode #evolve{min-height:25px;padding:2px 5px}
+.touch-mode #bar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding-right:42px}
+.touch-mode #bar>div{min-width:0;font-size:9px;letter-spacing:0}
+.touch-mode .ability{width:100%;height:44px;font-size:23px;margin-bottom:2px}
+.touch-mode .ability small{font-size:11px;min-width:14px;line-height:13px}
+.touch-mode .plus{width:100%;height:20px;left:0;top:-20px;font-size:15px}
+.touch-mode #skills{right:7px;bottom:17px;width:39px;height:44px;font-size:10px}
+.touch-mode #orders{right:var(--safeR);bottom:var(--safeB);width:clamp(132px,20vw,220px);padding:6px}
+.touch-mode #orders .row button{min-height:42px;font-size:12px;padding:4px}
+.touch-mode #queue{font-size:10px;min-height:13px;padding:0 0 4px}
+.touch-mode #tray{width:min(355px,calc(100vw - var(--safeR) - var(--safeL)));padding:8px;bottom:calc(100% + 6px)}
+.touch-mode #actions{height:auto;min-height:66px}
+.touch-mode #actions button{min-height:60px;font-size:11px}
+.touch-mode #desc{white-space:normal;line-height:1.4}
+.touch-mode #touchTools{display:flex;gap:4px;position:absolute;bottom:calc(var(--safeB) + 104px);left:50%;transform:translateX(-50%);z-index:2}
+.touch-mode #touchTools button{min-height:36px;white-space:nowrap;padding:4px 8px;font-size:11px;background:#0b2133ef}
+.touch-mode #touchTools button[aria-pressed="true"]{border-color:var(--aqua);color:var(--aqua);background:#174851}
+.touch-mode #tip{font-size:12px;padding:10px;bottom:calc(100% + 44px)}
+.touch-mode #detail{top:calc(var(--safeT) + 46px);right:var(--safeR);width:min(350px,calc(100vw - var(--safeL) - var(--safeR)));max-height:calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overscroll-behavior:contain;touch-action:pan-y}
+.touch-mode #shut{min-width:38px;height:38px;font-size:18px}
+@media (max-width:760px) and (orientation:portrait){
+ .touch-mode #home{background:linear-gradient(0deg,#04192af5 0%,#04192ac9 70%,#04192a22)}
+ .touch-mode main{width:min(86vw,450px);left:50%;transform:translate(-50%,-50%)}
+ .touch-mode #logo{width:100%}
+ .touch-mode #score{left:var(--safeL);top:calc(var(--safeT) + 44px);transform:none;height:31px}
+ .touch-mode #obj{top:calc(var(--safeT) + 79px)}
+ .touch-mode #notice{top:calc(var(--safeT) + 45px);left:auto;right:var(--safeR);transform:none;max-width:46vw}
+ .touch-mode #powers{width:calc(100% - var(--safeL) - var(--safeR));max-width:420px;bottom:var(--safeB);padding:8px 10px}
+ .touch-mode #bar{padding-right:50px;gap:6px}
+ .touch-mode .ability{height:49px;font-size:26px}
+ .touch-mode #skills{width:46px;height:49px;right:8px}
+ .touch-mode #miniWrap,.touch-mode #orders{bottom:calc(var(--safeB) + 117px);width:44%;max-width:220px}
+ .touch-mode #mini{height:57px}
+ .touch-mode #touchTools{bottom:calc(var(--safeB) + 262px);width:calc(100% - var(--safeL) - var(--safeR));justify-content:center}
+ .touch-mode #touchTools button{flex:1;font-size:12px;min-height:42px;padding:2px 4px}
+ .touch-mode #tip{bottom:calc(100% + 262px)}
+ .touch-mode #detail{max-height:calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+}
+@media (orientation:landscape) and (max-height:480px){
+ .touch-mode main{width:min(300px,44vw)}
+ .touch-mode #logo{width:min(100%,240px);margin:5px 0}
+ .touch-mode .over{font-size:9px}
+ .touch-mode .sub{font-size:12px;letter-spacing:4px}
+ .touch-mode #homeDesc{font-size:11px;margin:6px 0 0}
+ .touch-mode nav{margin-top:10px;gap:4px}
+ .touch-mode nav button{min-height:38px;padding:0 10px;font-size:14px}
+ .touch-mode nav small{font-size:9px;letter-spacing:0}
+ .touch-mode #inputMode{min-height:32px;margin-top:6px;padding:4px 8px}
+ .touch-mode #stats{font-size:11px;height:32px}
+ .touch-mode #score{height:32px;font-size:11px}
+ .touch-mode aside button{height:32px;width:36px}
+ .touch-mode #obj{top:calc(var(--safeT) + 36px);font-size:9px;line-height:1.35}
+ .touch-mode #notice{top:calc(var(--safeT) + 36px)}
+ .touch-mode #miniWrap{width:clamp(113px,20vw,170px)}
+ .touch-mode #mini{height:42px;min-height:42px}
+ .touch-mode #touchTools{bottom:calc(var(--safeB) + 99px)}
+ .touch-mode #powers{width:min(42vw,320px);min-width:250px}
+ .touch-mode #orders{width:clamp(110px,20vw,160px)}
+ .touch-mode #tip{bottom:calc(100% + 39px);padding:6px;font-size:11px;line-height:1.4}
+}

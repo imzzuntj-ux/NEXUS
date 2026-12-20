@@ -13,7 +13,7 @@ function removeWaiting(r,i){
  for(const field of ['civs','tokens','streams','last','orders'])r[field].splice(i,1)
  r.sent=0;r.size=-1
 }
-const assets=new Map(['index.html','game.js','sim.js','art.js','style.css'].map(path=>['/'+path,fs.readFileSync(__dirname+'/'+path)]))
+const assets=new Map(['index.html','game.js','sim.js','art.js','style.css','robots.txt','sitemap.xml'].map(path=>['/'+path,fs.readFileSync(__dirname+'/'+path)]))
 const server=http.createServer(async(req,res)=>{
  const answer=(data,status=200)=>{
   res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'})
@@ -24,10 +24,10 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true,version:'0.5.0'})
+  if(key==='/health')return answer({ok:true,version:'0.6.0'})
   if(assets.has(key)){
    res.setHeader('Cache-Control','no-cache')
-   res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css'})[key.split('.')[1]]+'; charset=utf-8')
+   res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','txt':'text/plain','xml':'application/xml'})[key.split('.')[1]]+'; charset=utf-8')
    return res.end(assets.get(key))
   }
   const events=key==='/api/events'&&req.method==='GET'
@@ -37,7 +37,7 @@ const server=http.createServer(async(req,res)=>{
   const data=events?Object.fromEntries(url.searchParams):JSON.parse(body)
   if(['/api/create','/api/join','/api/quick'].includes(key)&&![0,1,2,3].includes(data.c))return fail('문명을 선택하세요')
   if(key==='/api/create'||key==='/api/quick'){
-   if(![2,4].includes(data.count)||(data.duo&&data.count!==4)||typeof data.duo!=='boolean')return fail('인원 오류')
+   if(![2,4].includes(data.count)||(data.duo&&data.count!==4)||(data.duo!==undefined&&typeof data.duo!=='boolean'))return fail('인원 오류')
    const duo=data.duo===true,quick=key==='/api/quick'
    if(quick){
     const entry=[...rooms].find(([,q])=>q.quick&&!q.g&&q.count===data.count&&q.duo===duo&&q.tokens.length<q.count&&Date.now()-q.birth<600000)
@@ -72,7 +72,10 @@ const server=http.createServer(async(req,res)=>{
     const seat=r.tokens.indexOf(token)
     if(seat>=0&&r.streams[seat]===res){r.streams[seat]=null;r.last[seat]=Date.now()}
    })
-   if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j]))r.g=S.create(1080,0,crypto.randomInt(128),r.civs,r.duo)
+   if(!r.g&&r.tokens.length===r.count&&r.tokens.every((_,j)=>r.streams[j])){
+    r.g=S.create(1080,0,crypto.randomInt(128),r.civs,r.duo)
+    r.streams.forEach((s,j)=>s.write('event: seat\ndata: '+j+'\n\n'))
+   }else if(r.g)res.write('event: seat\ndata: '+i+'\n\n')
    return
   }
   if(key==='/api/leave'){

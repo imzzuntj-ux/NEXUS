@@ -250,3 +250,74 @@ test('quick cancel retains others and reindexes waiting seats',{timeout:10000},a
  assert.notEqual(fresh.code,two.code)
  for(const u of [two,three,four,fifth,fresh])await post('leave',u)
 })
+
+
+test('touch input selects units, pans, pinches, box-selects and targets skills without accidental commands',()=>{
+ const vm=require('node:vm'),fs=require('node:fs')
+ const noop=()=>{},ctx2d=new Proxy({}, {get:()=>noop,set:()=>true})
+ const els=new Map()
+ function element(){
+  return {style:{setProperty:noop},classList:{toggle:noop},setAttribute:noop,setPointerCapture:noop,
+   getContext:()=>ctx2d,append:noop,animate:noop,remove:noop,hidden:true}
+ }
+ const get=id=>{if(!els.has(id))els.set(id,element());return els.get(id)}
+ const window={
+  Sim:S,Art:{Y:.63,icon:noop},document:{getElementById:get,body:element(),addEventListener:noop,createElement:element},
+  navigator:{userAgent:'Android'},matchMedia:()=>({matches:true,addEventListener:noop}),innerWidth:844,innerHeight:390,
+  performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},requestAnimationFrame:noop,setInterval:noop,
+  setTimeout:()=>0,clearTimeout:noop,console,onresize:null,onkeydown:null,onkeyup:null,onmousemove:null,onblur:null
+ }
+ const c=vm.createContext(window),run=script=>vm.runInContext(script,c)
+ run(fs.readFileSync('game.js','utf8'))
+ run('home=false;g=S.create(1080,0,0,[0,1]);size();base();army();')
+ assert.equal(run('touchMode'),true)
+ assert.ok(run('sel.length>0'))
+ const event=(x,y,id=1)=>({clientX:x,clientY:y,pointerType:'touch',pointerId:id,preventDefault:noop})
+ const f=get('field')
+ function down(x,y,id){f.onpointerdown(event(x,y,id))}
+ function move(x,y,id){f.onpointermove(event(x,y,id))}
+ function up(x,y,id){f.onpointerup(event(x,y,id))}
+ const original=run('JSON.stringify(g.a.map(o=>o.goal))')
+ down(410,100);move(470,100);up(470,100)
+ assert.equal(run('JSON.stringify(g.a.map(o=>o.goal))'),original)
+ const zoom=run('zoom')
+ down(380,110,1);down(440,110,2);move(350,110,1);move(470,110,2);up(350,110,1);up(470,110,2)
+ assert.ok(run('zoom')>zoom)
+ assert.equal(run('JSON.stringify(g.a.map(o=>o.goal))'),original)
+ run('zoom=1;size();base();sel=[]')
+ const pos=run('project(S.units(g,0).find(o=>o.k!=="bot"))')
+ down(pos.x,pos.y-8);up(pos.x,pos.y-8)
+ assert.equal(run('sel.length'),1)
+ run('setModes(true,false)')
+ down(pos.x-40,pos.y-40);move(pos.x+40,pos.y+30);up(pos.x+40,pos.y+30)
+ assert.ok(run('sel.length>0'))
+ assert.equal(run('boxMode'),false)
+ run('S.cmd(g,0,{k:"learn",j:0});use(0)')
+ const basePos=run('project(S.home(g,0))')
+ down(basePos.x+40,basePos.y);up(basePos.x+40,basePos.y)
+ assert.equal(run('aim'),-1);assert.ok(run('mine().cool[0]>0'))
+ run('switchInput()');assert.equal(run('touchMode'),false)
+})
+
+test('search discovery assets and final authoritative seat after queue cancellation',{timeout:10000},async t=>{
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'}})
+ t.after(()=>child.kill())
+ const port=String((await once(child.stdout,'data'))[0]).trim().split(' ').at(-1)
+ const root='http://127.0.0.1:'+port
+ const post=async(action,data)=>{const r=await fetch(root+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});assert.ok(r.ok);return r.json()}
+ assert.match(await(await fetch(root+'/robots.txt')).text(),/sitemap.xml/)
+ assert.match(await(await fetch(root+'/sitemap.xml')).text(),/nexus-civilizations.onrender.com/)
+ const first=await post('quick',{count:2,duo:false,c:0})
+ const second=await post('quick',{count:2,duo:false,c:1})
+ const secondResponse=await fetch(root+'/api/events?'+new URLSearchParams(second))
+ await post('leave',first)
+ const third=await post('quick',{count:2,duo:false,c:2})
+ const thirdResponse=await fetch(root+'/api/events?'+new URLSearchParams(third))
+ async function seat(res){
+  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buff=''
+  while(!buff.includes('event: seat\ndata: ')){const {value,done}=await reader.read();assert.ok(!done);buff+=value}
+  const n=Number(buff.match(/event: seat\ndata: (\d+)/)[1]);reader.cancel().catch(()=>{});return n
+ }
+ assert.deepEqual(await Promise.all([seat(secondResponse),seat(thirdResponse)]),[0,1])
+})

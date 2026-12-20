@@ -1,6 +1,6 @@
 {
   "name":"nexus-archipelago",
-  "version":"0.5.0",
+  "version":"0.6.0",
   "private":true,
   "scripts":{"start":"node server.js","bundle":"node bundle.cjs","test":"node --test test.cjs"},
   "engines":{"node":">=20"}

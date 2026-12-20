@@ -8,7 +8,30 @@ const world=(x,y)=>({x:cam.x+(x/innerWidth-.5)*field.width,y:cam.y+(y/innerHeigh
 const project=o=>({x:innerWidth*(.5+(o.x-cam.x)/field.width),y:innerHeight*(.5+(o.y-cam.y)*Y/field.height)})
 const clock=t=>[Math.floor(Math.max(0,t)/60),Math.floor(Math.max(0,t)%60)].map(n=>String(n).padStart(2,'0')).join(':')
 const mine=()=>g.p[me]
-const baseScale=()=>Math.max(.8,Math.min(innerWidth/720,innerHeight/390))
+const touchQuery=matchMedia('(pointer: coarse)')
+let inputPreference='auto'
+try{inputPreference=localStorage.getItem('nexus-input')||'auto'}catch{}
+let touchMode=inputPreference==='touch'||(inputPreference!=='pc'&&(touchQuery.matches||/iPad|iPhone|Android/i.test(navigator.userAgent)))
+let boxMode=false,mapOrder=false
+function updateInput(){
+ document.body.classList.toggle('touch-mode',touchMode)
+ $('inputMode').textContent=touchMode?'터치 조작 · PC 모드로 전환':'PC 조작 · 터치 모드로 전환'
+}
+function switchInput(){
+ touchMode=!touchMode;inputPreference=touchMode?'touch':'pc'
+ try{localStorage.setItem('nexus-input',inputPreference)}catch{}
+ edgeX=edgeY=0;keys={};resetTouch();setModes(false,false);updateInput();size()
+}
+updateInput()
+$('inputMode').onclick=switchInput
+touchQuery.addEventListener?.('change',()=>{
+ if(inputPreference==='auto'){touchMode=touchQuery.matches||/iPad|iPhone|Android/i.test(navigator.userAgent);updateInput();size()}
+})
+function setModes(box=false,map=false){
+ boxMode=box;mapOrder=map
+ $('boxMode').setAttribute('aria-pressed',String(boxMode));$('mapOrder').setAttribute('aria-pressed',String(mapOrder))
+}
+const baseScale=()=>touchMode?Math.max(.68,Math.min(innerWidth/650,innerHeight/350,1.6)):Math.max(.8,Math.min(innerWidth/720,innerHeight/390))
 function minZoom(){
  const fit=Math.min(innerWidth/(1300*g.z),innerHeight/(630*g.z))
  return Math.min(.8,Math.max(fit,innerWidth/3600,innerHeight/2200)/baseScale())
@@ -17,7 +40,7 @@ function size(){
  if(!home)zoom=S.clamp(zoom,minZoom(),2.25)
  let scale=home?Math.max(innerWidth/698,innerHeight/490):baseScale()*zoom
  field.width=Math.round(innerWidth/scale);field.height=Math.round(innerHeight/scale)
- if(home)cam={x:-420-.215*field.width,y:-24}
+ if(home)cam={x:touchMode?-420:-420-.215*field.width,y:-24}
  else{
   focusAt(cam)
   $('zoom').textContent=Math.round(zoom*100)+'%'
@@ -57,7 +80,7 @@ function logo(){
 }
 logo()
 function modal(t,body,name){
- screenName=name;keys={};drag=null;$('selectBox').hidden=true
+ screenName=name;keys={};drag=null;resetTouch();$('selectBox').hidden=true
  $('overlay').hidden=false;$('modal').innerHTML='<h2>'+t+'</h2>'+body
 }
 function closeModal(){screenName='';$('overlay').hidden=true;paused=false;last=performance.now()}
@@ -91,9 +114,10 @@ function setup(net=false){
 }
 $('single').onclick=()=>setup()
 function guide(){
- modal('플레이 가이드',`<p><b>첫 명령</b><br>일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.</p>
- <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. 1 2 3 4 또는 궁극기 X를 누르거나 아이콘을 선택하고 전장을 클릭해 사용합니다. 공격은 내 본부 또는 전투 병력에서 220 이내에만 가능합니다. 빨간 원은 시전 불가입니다. 일꾼은 스킬 피해를 55% 덜 받습니다. 우클릭은 취소입니다. 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
- <p><b>조작</b><br>드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+5~9 부대 지정 · 5~9 호출 · K 스킬 정보 · Space 본부 · WASD 또는 가운데 드래그 이동 · 휠 확대/축소 · 배율 클릭으로 초기화</p>
+ const controls=touchMode?'병력을 탭해 선택하고 빈 땅 또는 적을 탭해 이동/공격합니다. 한 손가락으로 드래그하면 카메라가 이동하고 두 손가락으로 확대·축소합니다. 범위 선택을 누른 뒤 드래그하면 여러 병력을 선택할 수 있습니다. 지도 명령을 누른 뒤 미니맵을 탭하면 병력을 보냅니다. 스킬을 길게 누르거나 SP/정보 버튼을 탭해 설명을 확인하세요. 취소 버튼으로 선택과 조준을 해제합니다.':'드래그 선택 · 우클릭 이동/공격 · Shift 추가 선택 · C 일꾼 · Ctrl+5~9 부대 지정 · 5~9 호출 · K 스킬 정보 · Space 본부 · WASD 또는 가운데 드래그 이동 · 휠 확대/축소 · 배율 클릭으로 초기화'
+ modal('플레이 가이드',`<p><b>첫 명령</b><br>${touchMode?'일꾼은 자동으로 골드를 모읍니다. 전투 부대 버튼으로 병력을 선택하고 거점을 탭하세요. 건설에서 생산소를 건설하고 생산 메뉴에서 광선병을 생산하세요.':'일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.'}</p>
+ <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. 1 2 3 4 또는 궁극기 X를 누르거나 아이콘을 선택하고 전장을 클릭해 사용합니다. 공격은 내 본부 또는 전투 병력에서 220 이내에만 가능합니다. 빨간 원은 시전 불가입니다. 일꾼은 스킬 피해를 55% 덜 받습니다. ${touchMode?'취소 버튼으로 조준을 해제합니다.':'우클릭은 취소입니다.'} 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
+ <p><b>조작</b><br>${controls}</p>
  <p><b>승리</b><br>상대 본부를 모두 파괴하거나 마지막 6분 동안 중앙 코어를 단독 점령해 90초를 누적하세요. 중립 거점 점령에는 6.5초가 필요합니다. 외곽 거점은 골드를 줍니다. 18분 후에는 동기화 시간, 경험치 순으로 승자를 정합니다. 2대2는 팀 단위로 점령하고 거점 수입을 공유합니다. 우리 팀 본부가 하나라도 남으면 계속 싸울 수 있습니다.</p><button id="back">돌아가기</button>`,'guide')
  $('back').onclick=home?closeModal:pause
 }
@@ -106,7 +130,7 @@ function result(){
 }
 function base(){const h=S.home(g,me);if(h)focusAt({x:h.x*.81,y:h.y*.88+15})}
 function cancel(){
- aim=-1;build='';tab=-1;$('tray').hidden=true;$('detail').hidden=true
+ aim=-1;build='';tab=-1;setModes(false,false);$('tray').hidden=true;$('detail').hidden=true
  $('tip').hidden=true;hover=-1;field.style.cursor='crosshair'
 }
 function setTab(n){
@@ -120,7 +144,7 @@ function setTab(n){
   b.onmouseleave=()=>{$('desc').textContent=n?'시설 선택 후 빈 땅 클릭':'버튼을 누르면 생산을 예약합니다'}
   b.onclick=()=>{
    const err=S.can(g,me,k);if(err)return toast(err)
-   if(n){cancel();build=k;toast('시설 주변에 좌클릭 · 우클릭 취소')}
+   if(n){cancel();build=k;toast(touchMode?'시설 주변의 빈 땅을 탭하세요':'시설 주변에 좌클릭 · 우클릭 취소')}
    else if(send({k}))toast(s[0]+' 생산 예약')
   }
   $('actions').append(b);b.onmouseleave()
@@ -151,7 +175,7 @@ function use(j){
  const same=aim===j;cancel()
  if(same)return
  if(p.c===0&&j===3||p.c===3&&j===4){send({k:'cast',j});return}
- aim=j;toast(S.restricted(p,j)?'사거리 '+S.castRange+' · 내 본부나 병력 주변 클릭 · 우클릭 취소':'대상 위치 클릭 · 우클릭 취소')
+ aim=j;pointer={x:innerWidth/2,y:innerHeight/2};toast(S.restricted(p,j)?'사거리 '+S.castRange+' · 본부나 병력 주변 '+(touchMode?'탭':'클릭'):'대상 위치 '+(touchMode?'탭 · 취소 버튼으로 해제':'클릭 · 우클릭 취소'))
 }
 function skillBar(){
  cancel()
@@ -163,9 +187,20 @@ function skillBar(){
   el.innerHTML='<button id="up'+j+'" class="plus" aria-label="해금 또는 강화">+</button><button id="key'+j+'" class="ability" aria-label="'+hot[j].toUpperCase()+' '+S.skills[mine().c][j][0]+'"><span>'+a[5][j]+'</span><em id="cool'+j+'"></em><small>'+hot[j].toUpperCase()+'</small></button><div id="rank'+j+'"></div>'
   $('bar').append(el)
   $('up'+j).onclick=()=>{send({k:'learn',j});soundFx(840)}
-  $('key'+j).onclick=()=>use(j)
-  el.onmouseenter=()=>{hover=j;setTimeout(()=>{if(hover===j){$('tip').innerHTML=describe(j);$('tip').hidden=false}},200)}
-  el.onmouseleave=()=>{hover=-1;$('tip').hidden=true}
+  const button=$('key'+j)
+  let timer,held=false
+  const stop=()=>clearTimeout(timer)
+  button.onpointerdown=e=>{
+   held=false
+   if(e.pointerType==='touch'||e.pointerType==='pen'){
+    button.setPointerCapture(e.pointerId)
+    timer=setTimeout(()=>{held=true;hover=j;$('tip').innerHTML=describe(j);$('tip').hidden=false},450)
+   }
+  }
+  button.onpointerup=button.onpointercancel=button.onlostpointercapture=stop
+  button.onclick=()=>{if(held){held=false;return}use(j)}
+  el.onmouseenter=()=>{if(touchMode)return;hover=j;setTimeout(()=>{if(hover===j){$('tip').innerHTML=describe(j);$('tip').hidden=false}},200)}
+  el.onmouseleave=()=>{if(touchMode)return;hover=-1;$('tip').hidden=true}
  }
 }
 function refresh(){
@@ -177,7 +212,7 @@ function refresh(){
  $('meter').style.width=(next?Math.min(100,100*(p.xp-S.xp[p.age])/(next-S.xp[p.age])):100)+'%'
  $('evolve').hidden=!next||p.xp<next||p.out
  $('obj').innerHTML=g.p.map((q,i)=>'<div style="color:'+colors[S.palette(g,i)]+'">'+(g.duo?teamLabel(i)+' ':'')+(i===me?'◆ ':g.duo&&S.allied(g,me,i)?'◇ ':'● ')+S.civs[q.c][0]+'　'+(q.out?'탈락':S.ages[q.age]+(left<=0?' '+Math.floor(q.core)+'초':''))+'</div>').join('')
- $('points').textContent=p.points?'SP '+p.points:'K'
+ $('points').textContent=p.points?'SP '+p.points:touchMode?'정보':'K'
  $('queue').textContent=p.out?'관전 중':p.q.length?S.specs[p.q[0].k][0]+' 생산 중 · '+p.q.length+'기':sel.length?sel.length+' 선택':''
  for(let j=0;j<5;j++){
   const l=p.lv[j]
@@ -188,15 +223,15 @@ function refresh(){
  }
  if(hover>=0)$('tip').innerHTML=describe(hover)
  const item=g.logs[0],h=S.home(g,me)
- $('notice').textContent=p.out?'탈락 · 관전 중':h&&g.t-h.last<2?'본부 교전 중 · Space':item&&g.t-item.t<4?item.msg:''
+ $('notice').textContent=p.out?'탈락 · 관전 중':h&&g.t-h.last<2?(touchMode?'본부 교전 중':'본부 교전 중 · Space'):item&&g.t-item.t<4?item.msg:''
 
  if(g.end&&!endShown)result()
 }
 function start(state,i,net){
  previous=null;snapshotAt=performance.now();played.clear();closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
- size();base();army();skillBar();refresh();soundFx(830,.4)
- toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+'WASD 이동 · 휠 확대/축소 · F 전투 부대')
+ compact=touchMode;size();base();army();skillBar();refresh();soundFx(830,.4)
+ toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+(touchMode?'탭 명령 · 드래그 이동 · 두 손가락 확대/축소':'WASD 이동 · 휠 확대/축소 · F 전투 부대'))
 }
 function menu(){
  if(online||session)leave()
@@ -206,8 +241,9 @@ function menu(){
 function pause(){
  if(home||g.end)return
  paused=!online
- modal(online?'대전 진행 중':'일시 정지',`<button class="primary" id="resume">계속하기</button>`+(online?'<p>온라인 경기는 메뉴를 열어도 계속 진행됩니다.</p>':'<button id="speed">진행 속도 ×'+rate+'</button>')+'<button id="effects">이펙트 · '+(compact?'간소화':'기본')+'</button><button id="how">플레이 가이드</button><button id="quit">경기 포기</button>','pause')
+ modal(online?'대전 진행 중':'일시 정지',`<button class="primary" id="resume">계속하기</button>`+(online?'<p>온라인 경기는 메뉴를 열어도 계속 진행됩니다.</p>':'<button id="speed">진행 속도 ×'+rate+'</button>')+'<button id="effects">이펙트 · '+(compact?'간소화':'기본')+'</button><button id="switchInput">'+(touchMode?'PC 조작으로 전환':'터치 조작으로 전환')+'</button><button id="how">플레이 가이드</button><button id="quit">경기 포기</button>','pause')
  $('effects').onclick=()=>{compact=!compact;pause()}
+ $('switchInput').onclick=()=>{switchInput();pause()}
  $('resume').onclick=closeModal;$('how').onclick=guide
  if(!online)$('speed').onclick=()=>{rate=rate===4?1:rate*2;pause()}
  $('quit').onclick=()=>{
@@ -224,6 +260,10 @@ function send(order){
  return !error
 }
 function selectBots(){cancel();sel=g.a.filter(o=>o.i===me&&o.k==='bot').map(o=>o.id);build=''}
+$('workers').onclick=()=>{selectBots();toast('일꾼 '+sel.length+'기 선택')}
+$('boxMode').onclick=()=>{const next=!boxMode;cancel();setModes(next,false);if(next)toast('드래그해서 병력 범위를 선택하세요')}
+$('mapOrder').onclick=()=>{const next=!mapOrder;cancel();setModes(false,next);if(next)toast('미니맵을 탭해 선택한 병력을 이동하세요')}
+$('clearTouch').onclick=()=>{const active=aim>=0||build||boxMode||mapOrder||tab>=0||!$('detail').hidden||!$('tip').hidden;cancel();if(!active)sel=[];refresh()}
 function labels(){
  const ns=g.drop?[...g.nodes,g.drop]:g.nodes
  const html=ns.map((n,i)=>{
@@ -276,12 +316,13 @@ function audioEvents(t){
  if(f)play('hit'+Math.floor(f.t*6),f.u,f.v,f.dead?[[142,32,.42,0,.09]]:[[320,88,.11,0,.016]])
  for(const [id,at] of played)if(t-at>25000)played.delete(id)
 }
+let lastLabels=0
 function frame(t){
  const dt=Math.min((t-last)/1000,.25);last=t
  if(!home&&!paused&&!g.end){
   if(!online){acc+=dt*rate;while(acc>=.1){S.tick(g);acc-=.1}}
    }
- if(!home&&!screenName&&!drag){
+ if(!home&&!screenName&&!drag&&!touchMode&&!touches.size){
   const dx=edgeX+(keys.d||0)-(keys.a||0),dy=edgeY+(keys.s||0)-(keys.w||0)
   if(dx||dy)focusAt({x:cam.x+dx*dt*420/zoom,y:cam.y+dy*dt*520/zoom})
  }
@@ -297,7 +338,7 @@ function frame(t){
  }
  if(!home&&!paused)audioEvents(t)
  Art.paint(scene,sel,aim>=0?preview():build?{...world(pointer.x,pointer.y),k:build,i:me}:null,home,g.t+(g.end||paused?0:online?blend*.1:acc),compact)
- if(!home)labels()
+ if(!home&&(t-lastLabels>(touchMode?90:32))){labels();lastLabels=t}
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
@@ -307,8 +348,9 @@ function preview(){
  return {...point,r:S.radius(mine(),aim),...S.aimInfo(g,me,aim,point)}
 }
 function command(p){
- if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast('F로 전투 부대 또는 C로 일꾼을 선택하세요')
- const e=g.a.filter(o=>!S.allied(g,o.i,me)&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
+ if(!sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))return toast(touchMode?'전투 부대 또는 일꾼을 선택하세요':'F로 전투 부대 또는 C로 일꾼을 선택하세요')
+ const extra=touchMode?9*field.width/innerWidth:0
+ const e=g.a.filter(o=>!S.allied(g,o.i,me)&&Math.hypot(o.x-p.x,(o.y-p.y)*Y-9)<(S.specs[o.k][4]?16:31)+extra).sort((a,b)=>S.dist(a,p)-S.dist(b,p))[0]
  const ore=g.mines.findIndex(m=>Math.hypot(m.x-p.x,(m.y-p.y)*Y-7)<27)
  const node=g.nodes.find(n=>Math.abs(n.x-p.x)<41&&p.y-n.y<45&&p.y-n.y>-100)
  if(send({k:'go',ids:sel,x:node?.x??p.x,y:node?.y??p.y,target:e?.id,ore})){
@@ -321,7 +363,7 @@ function command(p){
 field.oncontextmenu=$('mini').oncontextmenu=e=>e.preventDefault()
 $('mini').onpointerdown=e=>{
  const r=$('mini').getBoundingClientRect(),p={x:((e.clientX-r.left)/r.width*360-180)/.28*g.z,y:((e.clientY-r.top)/r.height*156-78)/.19*g.z}
- if(e.button===2){if(aim>=0||build)cancel();else command(p)}else focusAt(p)
+ if(e.button===2||(touchMode&&mapOrder)){if(aim>=0||build)cancel();else command(p);setModes(false,false)}else focusAt(p)
 }
 function zoomTo(value,x=innerWidth/2,y=innerHeight/2){
  if(home||screenName||drag||g.end)return
@@ -341,7 +383,92 @@ document.addEventListener('wheel',e=>{
  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
  zoomTo(zoom*Math.exp(-S.clamp(delta,-200,200)*.0019),pointer.x,pointer.y)
 },{passive:false})
+// Touch gestures are kept separate from mouse input. A pinch or pan never sends a command.
+const touches=new Map()
+let gesture=null
+function resetTouch(){touches.clear();gesture=null;$('selectBox').hidden=true}
+const touchPoint=e=>({x:e.clientX,y:e.clientY})
+const touchDistance=(a,b)=>Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
+function touchDown(e){
+ if(home||screenName||g.end)return
+ e.preventDefault();field.setPointerCapture(e.pointerId)
+ const point=touchPoint(e);touches.set(e.pointerId,point);pointer=point
+ if(touches.size===1)gesture={start:point,last:point,moved:false,mode:boxMode?'box':'pan'}
+ else {
+  const [a,b]=touches.values()
+  gesture={mode:'pinch',distance:touchDistance(a,b),mid:midpoint(a,b)}
+  $('selectBox').hidden=true
+ }
+}
+function touchMove(e){
+ if(!touches.has(e.pointerId)||!gesture)return
+ const point=touchPoint(e);touches.set(e.pointerId,point);pointer=point
+ if(touches.size>=2){
+  const [a,b]=touches.values(),mid=midpoint(a,b),distance=touchDistance(a,b)
+  if(gesture.mode!=='pinch'){gesture={mode:'pinch',distance,mid};return}
+  const anchor=world(gesture.mid.x,gesture.mid.y)
+  zoomTo(zoom*distance/gesture.distance,mid.x,mid.y)
+  const after=world(mid.x,mid.y)
+  focusAt({x:cam.x+anchor.x-after.x,y:cam.y+anchor.y-after.y})
+  gesture.distance=distance;gesture.mid=mid
+  return
+ }
+ if(gesture.mode==='pinch'||gesture.mode==='blocked')return
+ if(Math.hypot(point.x-gesture.start.x,point.y-gesture.start.y)>9)gesture.moved=true
+ if(!gesture.moved)return
+ if(gesture.mode==='box'){
+  const b=$('selectBox');b.hidden=false
+  Object.assign(b.style,{left:Math.min(gesture.start.x,point.x)+'px',top:Math.min(gesture.start.y,point.y)+'px',width:Math.abs(gesture.start.x-point.x)+'px',height:Math.abs(gesture.start.y-point.y)+'px'})
+ }else{
+  focusAt({x:cam.x+(gesture.last.x-point.x)*field.width/innerWidth,y:cam.y+(gesture.last.y-point.y)*field.height/innerHeight/Y})
+ }
+ gesture.last=point
+}
+function touchTap(point){
+ const p=world(point.x,point.y)
+ if(aim>=0){
+  const {error}=S.aimInfo(g,me,aim,p)
+  if(error)return toast(error)
+  if(send({k:'cast',j:aim,...p}))cancel()
+  return
+ }
+ if(build){if(send({k:build,...p}))cancel();return}
+ const radius=11*field.width/innerWidth
+ const score=o=>Math.hypot(o.x-p.x,(o.y-p.y)*Y-(S.specs[o.k][4]?8:26))
+ const own=g.a.filter(o=>o.i===me&&score(o)<(S.specs[o.k][4]?16:39)+radius).sort((a,b)=>score(a)-score(b))
+ if(own.length){
+  sel=[own[0].id]
+  if(!S.specs[own[0].k][4])setTab(0)
+  else {cancel();soundFx(470)}
+ }else if(sel.some(id=>g.a.some(o=>o.id===id&&S.specs[o.k][4])))command(p)
+ else {sel=[];cancel()}
+}
+function touchUp(e){
+ if(!touches.has(e.pointerId))return
+ const point=touchPoint(e);touches.delete(e.pointerId)
+ const done=gesture
+ if(touches.size){
+  if(touches.size>=2){const [a,b]=touches.values();gesture={mode:'pinch',distance:touchDistance(a,b),mid:midpoint(a,b)}}
+  else gesture={mode:'blocked'}
+  return
+ }
+ resetTouch()
+ if(!done||screenName||g.end||done.mode==='pinch'||done.mode==='blocked')return
+ if(done.mode==='box'){
+  if(done.moved){
+   sel=g.a.filter(o=>{
+    if(o.i!==me||!S.specs[o.k][4])return false
+    const p=project(o),y=p.y-8
+    return (point.x-p.x)*(done.start.x-p.x)<=0&&(point.y-y)*(done.start.y-y)<=0
+   }).map(o=>o.id)
+   soundFx(470);toast(sel.length+'기 선택')
+  }else touchTap(point)
+  setModes(false,false)
+ }else if(!done.moved)touchTap(point)
+}
 field.onpointerdown=e=>{
+ if(e.pointerType==='touch'||e.pointerType==='pen')return touchDown(e)
  if(screenName||g.end)return
  const p=world(e.x,e.y)
  if(aim>=0){
@@ -361,14 +488,16 @@ field.onpointerdown=e=>{
  drag={x:e.x,y:e.y,pan:e.button===1||e.altKey,cam:{...cam}}
 }
 field.onpointermove=e=>{
+ if(e.pointerType==='touch'||e.pointerType==='pen')return touchMove(e)
  pointer={x:e.x,y:e.y}
  if(!drag)return
  if(drag.pan)return focusAt({x:drag.cam.x+(drag.x-e.x)*field.width/innerWidth,y:drag.cam.y+(drag.y-e.y)*field.height/innerHeight/Y})
  let b=$('selectBox');b.hidden=false
  Object.assign(b.style,{left:Math.min(drag.x,e.x)+'px',top:Math.min(drag.y,e.y)+'px',width:Math.abs(drag.x-e.x)+'px',height:Math.abs(drag.y-e.y)+'px'})
 }
-field.onpointercancel=()=>{drag=null;$('selectBox').hidden=true}
+field.onpointercancel=()=>{drag=null;resetTouch();$('selectBox').hidden=true}
 field.onpointerup=e=>{
+ if(e.pointerType==='touch'||e.pointerType==='pen')return touchUp(e)
  if(!drag)return
  const d=drag;field.onpointercancel()
  if(d.pan)return
@@ -379,7 +508,6 @@ field.onpointerup=e=>{
  }else{
   const score=o=>Math.hypot(o.x-p.x,(o.y-p.y)*Y-(S.specs[o.k][4]?8:19))
   hits=own.filter(o=>score(o)<(S.specs[o.k][4]?16:36)).sort((a,b)=>score(a)-score(b)).slice(0,1)
-  if(e.pointerType==='touch'&&!hits.length&&sel.length)return command(p)
   if(hits.length&&!S.specs[hits[0].k][4])setTab(0)
  }
  sel=[...new Set([...(e.shiftKey?sel:[]),...hits.map(o=>o.id)])];if(sel.length)soundFx(470)
@@ -422,6 +550,7 @@ onkeydown=e=>{
 }
 onkeyup=e=>keys[keyOf(e)]=0
 onmousemove=e=>{
+ if(touchMode||touches.size){edgeX=edgeY=0;return}
  edgeX=e.clientX<7?-1:e.clientX>innerWidth-7?1:0
  edgeY=e.clientY<7?-1:e.clientY>innerHeight-7?1:0
 }
@@ -465,6 +594,7 @@ async function connect(action){
    retry??=setTimeout(()=>{if(stream===channel){menu();toast('서버 연결이 끊어졌습니다')}},16000)
   }
   channel.onopen=()=>{clearTimeout(retry);retry=null}
+  channel.addEventListener('seat',evt=>{if(channel===stream){const seat=JSON.parse(evt.data);if(Number.isInteger(seat)){data.i=seat;if(session)session.i=seat}}})
   channel.onmessage=evt=>{
    if(channel!==stream)return
    const state=JSON.parse(evt.data)

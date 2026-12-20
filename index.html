@@ -1,39 +1,46 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NEXUS · 문명의 여명</title><link rel="stylesheet" href="style.css"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEXUS – 문명의 여명 | 무료 온라인 전략 게임</title>
+<meta name="description" content="NEXUS(넥서스)는 고대 4대 문명을 선택해 발전시키는 무료 실시간 전략 게임입니다. 온라인 1대1, 2대2, 4인 개인전과 AI 대전을 PC, 스마트폰, 태블릿에서 즐기세요.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#062138">
+<link rel="canonical" href="https://nexus-civilizations.onrender.com/">
+<meta property="og:type" content="website"><meta property="og:title" content="NEXUS · 문명의 여명"><meta property="og:description" content="고대 4대 문명의 무료 온라인 RTS. 문명을 발전시키고 실시간 대전을 즐기세요."><meta property="og:url" content="https://nexus-civilizations.onrender.com/"><link rel="stylesheet" href="style.css"></head>
 <body>
 <canvas id="field"></canvas><div id="labels"></div><div id="selectBox" hidden></div>
 <div id="home">
  <main>
  <div class="over"><i></i> CIVILIZATIONS <span>/</span> RTS</div>
- <canvas id="logo" width="502" height="88" aria-label="NEXUS"></canvas>
- <div class="sub">문 명 의 여 명</div>
+ <h1 class="sr-only">NEXUS – 문명의 여명</h1><canvas id="logo" width="502" height="88" aria-hidden="true"></canvas>
+ <div class="sub">문 명 의 여 명</div><p id="homeDesc">고대 문명을 진화시키고 실시간으로 경쟁하는 무료 온라인 전략 게임.</p>
  <nav>
  <button class="primary" id="single"><b>▶</b>싱글 플레이<small>AI 대전</small></button>
  <button id="multi"><b>⚑</b>멀티플레이<small>빠른 대전 · 친구 대전</small></button>
  <button id="guide"><b>☷</b>플레이 가이드</button>
  </nav>
+ <button id="inputMode" class="modeToggle" type="button"></button>
  </main>
- <footer><span> NEXUS　 /　 v0.5.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
+ <footer><span> NEXUS　 /　 v0.6.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
 </div>
 <section id="hud" hidden>
  <div id="stats" class="panel"></div>
  <button id="score" class="panel"></button>
  <div id="notice"></div>
  <div id="obj" class="panel"></div>
- <div id="miniWrap" class="panel"><div id="magnify"><button id="out" title="축소">−</button><button id="zoom" title="기본 배율">100%</button><button id="in" title="확대">+</button></div><canvas id="mini" width="360" height="156"></canvas><div class="row"><button id="base">본부 Space</button><button id="all">전투 부대 F</button></div></div>
+ <div id="miniWrap" class="panel"><div id="magnify"><button id="out" title="축소">−</button><button id="zoom" title="기본 배율">100%</button><button id="in" title="확대">+</button></div><canvas id="mini" width="360" height="156"></canvas><div class="row"><button id="base">본부 <kbd>Space</kbd></button><button id="all">전투 부대 <kbd>F</kbd></button></div></div>
  <div id="powers" class="panel">
   <div id="evolution"><span id="era"></span><div id="track"><div id="meter"></div></div><button id="evolve" hidden>진화 ↑</button></div>
   <div id="bar"></div><button id="skills" title="문명 능력 K"><span id="points"></span></button>
   <div id="tip" class="panel" hidden></div>
  </div>
+ <div id="touchTools" aria-label="터치 조작"><button id="boxMode" aria-pressed="false">범위 선택</button><button id="workers">일꾼</button><button id="mapOrder" aria-pressed="false">지도 명령</button><button id="clearTouch">취소</button></div>
  <div id="detail" class="panel" hidden></div>
- <div id="orders" class="panel"><div id="queue"></div><div class="row"><button id="build">건설 B</button><button id="train">생산 P</button></div>
+ <div id="orders" class="panel"><div id="queue"></div><div class="row"><button id="build">건설 <kbd>B</kbd></button><button id="train">생산 <kbd>P</kbd></button></div>
  <div id="tray" class="panel" hidden><div id="actions"></div><div id="desc"></div></div>
  </div>
 </section>
 <aside><button id="audio" title="소리 전환">♫</button><button id="full" title="전체 화면">⛶</button><button id="pause" title="메뉴" hidden>Ⅱ</button></aside>
 <div id="overlay" hidden><article id="modal"></article></div>
-<div id="toast" hidden></div>
+<div id="toast" role="status" hidden></div>
 <script src="sim.js"></script><script src="art.js"></script><script src="game.js"></script>
 </body></html>
