@@ -524,7 +524,7 @@ test('chat UI: closed by default, team channel, unread, mute, keyboard isolation
  const get=id=>{if(!els.has(id))els.set(id,element());return els.get(id)}
  const globals={Sim:S,Art:{Y:.63,icon:noop},document:{getElementById:get,body:element(),addEventListener:noop,createElement:element},
  navigator:{userAgent:'Android'},matchMedia:()=>({matches:true,addEventListener:noop}),innerWidth:844,innerHeight:390,
- performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},requestAnimationFrame:noop,setInterval:noop,setTimeout:()=>0,clearTimeout:noop,console}
+ performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},requestAnimationFrame:noop,setInterval:noop,setTimeout:()=>0,clearTimeout:noop,console,onresize:null,onkeydown:null,onkeyup:null,onmousemove:null,onblur:null}
  const sandbox=vm.createContext(globals),run=x=>vm.runInContext(x,sandbox)
  run(fs.readFileSync('game.js','utf8'))
  run('g=S.create(1080,0,0,[0,1,2,3],true);home=false;online=true;resetChat()')
