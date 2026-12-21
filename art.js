@@ -464,11 +464,18 @@ const Art=(()=>{
     }
    }
    if(k===3){
-    for(const d of [-1,1]){
-     path([[0,-128],[r*d,0],[0,r*Y]],'#ffd74025',0,true)
-     path([[r*d,0],[0,-128],[0,r*Y]],'#fff1abcc',1.5)
+    const h=-112,phase=[.8,2.3,3.8,5.3].map(v=>t-v).filter(v=>v>=0).pop()
+    glow(0,-10,35,'#ffc13b99')
+    path([[-24,1],[0,15],[24,1],[0,-12]],'#ac782f',1,true)
+    path([[-13,0],[-10,h+18],[0,h],[0,8]],'#ba752c',1,true)
+    path([[0,8],[0,h],[11,h+18],[13,0]],'#ffd563',1,true)
+    path([[0,h],[11,h+18],[0,h+24],[-10,h+18]],'#fff3b5',1,true)
+    path([[3,-10],[3,h+25]],light,2)
+    glow(0,h+4,28,'#ffd65fbb')
+    if(phase!==undefined&&phase<.65){
+     const u=phase/.65,d=r*(1-(1-u)**3)
+     arc(0,0,d,d*Y,light,4*(1-u));glow(0,h+4,78*(1-u),'#ffdc67cc');sparks(0,0,r,u,col,compact?12:28)
     }
-    facet(0,-128,7,12,light)
    }
    if(k===4){
     const h=-93+sin(t*2)*6
@@ -522,6 +529,7 @@ const Art=(()=>{
   const a=f.x,b=f.y*Y-11
   if(t<.27){
    if(f.kind===16)bolt(a,b,x,y,col,t)
+   else if(f.kind===3)bolt(a,b-108,x,y,'#ffce60',t)
    else if(typeof f.kind==='string'){
     const u=Math.min(1,t/.13),v=Math.max(0,u-.38),lift=f.kind==='tank'?28:0
     const pt=q=>[a+(x-a)*q,b+(y-b)*q-4*q*(1-q)*lift]

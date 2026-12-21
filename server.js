@@ -24,7 +24,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),key=url.pathname==='/'?'/index.html':url.pathname
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  if(key==='/health')return answer({ok:true,version:'0.8.0'})
+  if(key==='/health')return answer({ok:true,version:'0.9.0'})
   if(assets.has(key)){
    res.setHeader('Cache-Control','no-cache')
    res.setHeader('Content-Type',({'html':'text/html','js':'text/javascript','css':'text/css','txt':'text/plain','xml':'application/xml'})[key.split('.')[1]]+'; charset=utf-8')
@@ -83,6 +83,27 @@ const server=http.createServer(async(req,res)=>{
     if(r.quick){removeWaiting(r,i);if(!r.tokens.length)rooms.delete(code)}
     else remove(code,r)
    }else if(!r.g.end)S.eliminate(r.g,i)
+   return answer({})
+  }
+  if(key==='/api/chat'){
+   if(!r.g||r.g.end)return fail('진행 중인 온라인 경기에서만 채팅할 수 있습니다')
+   const {channel,text}=data
+   if(channel!=='all'&&channel!=='team')return fail('채팅 채널 오류')
+   if(channel==='team'&&!r.g.duo)return fail('팀 채팅은 2대2에서 사용할 수 있습니다')
+   if(typeof text!=='string')return fail('메시지 형식 오류')
+   const message=text.trim()
+   if(!message||[...message].length>120||/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/u.test(message))return fail('메시지는 1~120자로 입력하세요')
+   // Block common forms of contact information and links; no persistent chat logs.
+   if(/https?:|www\.|discord\.gg|@[\w.-]+|(?:[\d][\s.()\-]*){7,}/iu.test(message))return fail('링크와 연락처는 공유할 수 없습니다')
+   const now=Date.now()
+   r.chatTimes??=new Map()
+   if(now-(r.chatTimes.get(token)||0)<900)return fail('잠시 후 다시 전송하세요',429)
+   r.chatTimes.set(token,now)
+   const chat={i,channel,text:message,seq:r.chatSeq=(r.chatSeq||0)+1}
+   const frame='event: chat\ndata: '+JSON.stringify(chat)+'\n\n'
+   r.streams.forEach((s,j)=>{
+    if(s&&!s.writableNeedDrain&&(channel==='all'||S.allied(r.g,i,j)))s.write(frame)
+   })
    return answer({})
   }
   if(key==='/api/order'&&r.g&&order&&typeof order.k==='string'){

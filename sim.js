@@ -1,9 +1,9 @@
 // NEXUS fixed timestep rules. Server and solo play share all order validation.
 const Sim=(()=>{
  const civs=[
-  ['이집트','태양의 축복','건설 속도 +15%','#ffcb5e','☀','◈☀◉△✴'],
+  ['이집트','태양의 축복','건설 속도 +15%','#ffcb5e','☀','◈☀◉⬗✴'],
   ['메소포타미아','비옥한 초승달','골드 수입 +15%','#f4a26b','✦','✧◎⚙▥✪'],
-  ['인더스','생명의 순환','피격 6초 후 건물 내구도 초당 0.4% 회복','#65ebce','≈','≋✺✚❀☯'],
+  ['인더스','생명의 순환','피격 4초 후 건물 내구도 초당 1% 회복 · 병력 생산 속도 +15%','#65ebce','≈','≋✺✚❀☯'],
   ['황허','천명의 지혜','문명 경험치 +15%','#ff897a','龍','⌁ϟ◇✥龍']
  ]
  // name, cooldown, radius, duration, effect description
@@ -11,23 +11,23 @@ const Sim=(()=>{
   [['태양의 심판',40,97,1.6,'1초 후 중심에 100, 외곽에 55 피해'],
    ['사막의 분노',50,128,8,'모래 폭풍이 8초간 매초 8 피해 · 적 이속 −30%, 사거리 −25%'],
    ['파라오의 가호',45,120,8,'아군 기체에 최대 체력 25% 보호막'],
-   ['영원의 피라미드',90,190,10,'본부 주변 건물 피해 50% 감소 · 생산 속도 25% 감소'],
-   ['라의 강림',180,166,15,'매초 적에게 12 피해 · 아군 보호막 9 재충전']],
+   ['태양의 오벨리스크',60,132,6,'지정 지점에 오벨리스크 설치 · 0.8 / 2.3 / 3.8 / 5.3초에 가까운 적 최대 3개에 각각 45 피해'],
+   ['라의 강림',140,205,18,'매초 적에게 20 피해 · 아군 보호막 14 재충전 (최대 체력 50%)']],
   [['별의 파동',35,116,1,'중심에서 퍼지는 파동으로 65 피해'],
    ['천체의 인력',55,126,4,'적 기체를 당기고 40% 둔화 · 2초 후 안쪽 60%에 80 피해'],
    ['지구라트의 축복',45,155,12,'건물 피해 20% 감소 · 채집소와 생산소 속도 +25%'],
    ['바빌론의 성벽',65,95,10,'반경 95의 고리 장벽 · 양쪽 기체의 통과 차단'],
    ['바빌론의 권능',180,179,15,'채집소·생산소 속도 +65% · 적 이동 속도 45% 감소']],
-  [['범람',35,105,1,'적 기체를 60 밀치고 55 피해'],
-   ['계절풍',45,130,8,'돌풍이 1초, 3초, 5초에 각 24 피해 · 적 이속 −25%, 아군 +20%'],
-   ['생명의 강',40,120,10,'아군 기체 체력 매초 2% 회복'],
-   ['재생의 영역',70,135,12,'아군 기체와 건물 매초 1.5% 회복 · 둔화 해제'],
-   ['대순환',180,180,15,'아군 기체 매초 4% 회복 · 일반 스킬 재사용 속도 +50%']],
+  [['범람',29,120,1,'적 기체를 80 밀치고 85 피해'],
+   ['계절풍',38,145,8,'돌풍이 1초, 3초, 5초에 각 38 피해 · 적 이속 −35%, 아군 +30%'],
+   ['생명의 강',36,145,10,'아군 기체 체력 매초 4% 회복'],
+   ['재생의 영역',58,150,12,'아군 기체와 건물 매초 3% 회복 · 받는 피해 20% 감소 · 둔화 해제'],
+   ['대순환',145,210,18,'아군 기체 매초 5.5%, 건물 1.5% 회복 · 받는 피해 20% 감소 · 내 일반 스킬 재사용 속도 +100%']],
   [['용의 파동',30,107,1,'55 피해와 8초 표식 · 번개 적중 시 추가 40 피해'],
    ['천둥의 인장',45,144,1.4,'0.6초 후 가까운 적 5개에 번개가 연쇄되어 75 피해'],
    ['비취 결계',45,118,8,'아군 기체에 최대 체력 20% 보호막 · 둔화 해제'],
    ['천명의 보호',65,140,10,'발동 시 적에게 45 피해 · 아군 이속 +15%, 이동 방해 면역'],
-   ['천룡의 각성',180,0,15,'일반 스킬 범위 +30% · 효과 +25% · 번개 대상 +3']]
+   ['천룡의 각성',145,0,22,'일반 스킬 범위 +45% · 효과 계수 +50% · 번개 대상 +5']]
  ]
  const costs=[15,25,20,30,60],ages=['고대','왕국','제국','산업','초월'],xp=[0,310,740,1280,1850]
  const specs={
@@ -50,7 +50,7 @@ const Sim=(()=>{
  const units=(g,i)=>g.a.filter(o=>o.i===i&&mobile(o)&&o.k!=='bot')
  const maxRank=(p,j)=>j===4?(p.age>=4?2:p.age>=2?1:0):Math.min(3,p.age+1)
  const skillPower=(p,j)=>1+.25*(p.lv[j]-1)
- const radius=(p,j)=>skills[p.c][j][2]*(p.dragon>0&&j<4?1.3:1)
+ const radius=(p,j)=>skills[p.c][j][2]*(p.dragon>0&&j<4?1.45:1)
  const cd=(p,j)=>skills[p.c][j][1]*(1-.1*(p.lv[j]-1))
  function spawn(g,i,k,x,y,build=0){
   const o={id:++g.uid,i,k,x,y,h:specs[k][3],build,cd:0}
@@ -58,7 +58,7 @@ const Sim=(()=>{
  }
  // A hostile cast needs a living combat unit or HQ belonging to the caster.
  const castRange=220
- const restricted=(p,j)=>[0,1,4,5,6,8,9,10,11,15,16,18].includes(p.c*5+j)
+ const restricted=(p,j)=>[0,1,3,4,5,6,8,9,10,11,15,16,18].includes(p.c*5+j)
  function aimInfo(g,i,j,point){
   const limited=restricted(g.p[i],j)
   let source=null,distance=Infinity
@@ -131,15 +131,15 @@ const Sim=(()=>{
     p.lv[j]++;p.points--;return
    }
    if(!p.lv[j]||p.cool[j]>0||p.e<costs[j])return '잠금 · 재사용 대기 또는 에너지 부족'
-   if((p.c===0&&j===3)||(p.c===3&&j===4))({x,y}=home(g,i))
+   if(p.c===3&&j===4)({x,y}=home(g,i))
    const {error}=aimInfo(g,i,j,{x,y})
    if(error)return error
    let [name,,r,d]=skills[p.c][j],power=skillPower(p,j)
-   if(p.dragon&&j<4)power*=1.25
+   if(p.dragon&&j<4)power*=1.5
    if(p.c===3&&j===4)p.dragon=d*power
    const type=p.c*5+j
-   if([1,3,6,8,11,13,17,18,19].includes(type))d*=power
-   g.zones.push({x,y,i,type,power,r:radius(p,j),start:g.t,d,chain:p.dragon?8:5})
+   if([1,6,8,11,13,17,18,19].includes(type))d*=power
+   g.zones.push({x,y,i,type,power,r:radius(p,j),start:g.t,d,chain:p.dragon?10:5})
    p.e-=costs[j];p.cool[j]=cd(p,j)
    if(j===4)log(g,names[palette(g,i)]+' · '+name)
    return
@@ -194,7 +194,7 @@ const Sim=(()=>{
   for(const p of g.p)p.haste=1
   for(const z of g.zones){
    const {i,type:t,power:v,r}=z,age=g.t-z.start
-   if(t===14)g.p[i].haste=1+.5*v
+   if(t===14)g.p[i].haste=1+v
    if(t===19)continue
    const near=g.a.filter(o=>dist(z,o)<=r&&o.h>0)
    for(const o of near){
@@ -204,42 +204,43 @@ const Sim=(()=>{
      o.shield=Math.max(o.shield||0,max*(t===2?.25:.2)*v);o.until=g.t+z.d
      if(t===17)o.pure=o.until
     }
-    if(t===3&&!unit){o.guard*=.5;o.prod*=.75}
-    if(t===4){o.shield=Math.min(max*.5,(o.shield||0)+9*dt*v);o.until=g.t+3}
+    if(t===4){o.shield=Math.min(max*.5,(o.shield||0)+14*dt*v);o.until=g.t+3}
     if(t===7&&!unit){o.guard*=.8;o.prod*=1+.25*v}
     if(t===9&&!unit)o.prod*=1+.65*v
-    if(t===11)o.speed*=1.2
+    if(t===11)o.speed*=1.3
     if(t===13||t===18||o.pure>g.t)o.immune=true
     if(t===18)o.speed*=1.15
-    if(t===13||unit&&(t===12||t===14))o.h=Math.min(max,o.h+max*dt*v*(t===13?.015:t===12?.02:.04))
+    if(t===13||t===14)o.guard*=.8
+    if(t===13||t===14||unit&&t===12)o.h=Math.min(max,o.h+max*dt*v*(t===13?.03:t===12?.04:unit?.055:.015))
    }
   }
   for(const z of g.zones){
    const {i,type:t,power:v,r}=z,age=g.t-z.start
    if(age<(t===0?1:t===16?.6:0)-.001)continue
    let enemies=g.a.filter(o=>!allied(g,o.i,i)&&o.h>0&&dist(o,z)<=r)
-   if(t===16)enemies.sort((a,b)=>dist(a,z)-dist(b,z))
+   if(t===16||t===3)enemies.sort((a,b)=>dist(a,z)-dist(b,z))
    const tenth=Math.round(age*10)
-   const pulse=t===6?tenth===20:t===11&&[10,30,50].includes(tenth)
+   const pulse=t===6?tenth===20:t===3?[8,23,38,53].includes(tenth):t===11&&[10,30,50].includes(tenth)
    let from=z
-   for(const o of t===16?enemies.slice(0,z.chain):enemies){
+   for(const o of t===16?enemies.slice(0,z.chain):t===3?enemies.slice(0,3):enemies){
     const d=dist(z,o),mov=mobile(o)&&!o.immune&&!(o.pure>g.t)
     if(!z.done){
      if(t===0)hit(g,i,o,(d<r*.52?100:55)*v,z,t)
-     if(t===5||t===10||t===15)hit(g,i,o,(t===5?65:55)*v,z,t)
+     if(t===5||t===10||t===15)hit(g,i,o,(t===5?65:t===10?85:55)*v,z,t)
      if(t===15){o.mark=i;o.markEnd=g.t+8}
      if(t===16){hit(g,i,o,(75+(o.mark===i&&o.markEnd>g.t?40:0))*v,from,16);from=o}
     }
-    if(t===4)hit(g,i,o,12*dt*v,null,t)
+    if(t===3&&pulse)hit(g,i,o,45*v,z,t)
+    if(t===4)hit(g,i,o,20*dt*v,null,t)
     if(t===1)hit(g,i,o,8*dt,null,t)
     if(t===6&&pulse&&d<=r*.6)hit(g,i,o,80*v,z,t)
-    if(t===11&&pulse)hit(g,i,o,24*v,z,t)
+    if(t===11&&pulse)hit(g,i,o,38*v,z,t)
     if(t===18&&!z.done)hit(g,i,o,45*v,z,t)
     if(t===1)o.sight=.75
     if(!mov)continue
-    if(t===1||t===6||t===9||t===11)o.speed*=t===1?.7:t===6?.6:t===9?1-.45*v:.75
+    if(t===1||t===6||t===9||t===11)o.speed*=t===1?.7:t===6?.6:t===9?1-.45*v:.65
     if((t===6||t===10&&!z.done)&&d>0){
-     const f=t===6?-Math.min(5,d)/d:60/d
+     const f=t===6?-Math.min(5,d)/d:80/d
      move(g,o,o.x+(o.x-z.x)*f,o.y+(o.y-z.y)*f)
     }
    }
@@ -288,7 +289,7 @@ const Sim=(()=>{
     if(o.k==='mine')income+=1.5*o.prod
     if(o.k==='bay')rate+=.28*o.prod
     if(o.ore!=null&&dist(o,g.mines[o.ore])<40)income+=o.ore%2?1.4:.85
-    if(p.c===2&&!mobile(o)&&g.t-(o.last||0)>=6)o.h=Math.min(specs[o.k][3],o.h+specs[o.k][3]*.004*dt)
+    if(p.c===2&&!mobile(o)&&g.t-(o.last||0)>=4)o.h=Math.min(specs[o.k][3],o.h+specs[o.k][3]*.01*dt)
    }
   }
   income+=g.nodes.filter(n=>!n.core&&allied(g,n.own,i)&&!n.contested).length*1.4
@@ -297,7 +298,7 @@ const Sim=(()=>{
   gain(p,dt*(.88+p.income*.1))
   p.dragon=Math.max(0,p.dragon-dt)
   p.cool=p.cool.map((n,j)=>Math.max(0,n-dt*(j===4?1:p.haste)))
-  if(p.q.length&&(p.q[0].left-=dt*(1+rate+.08*p.age)*h.prod)<=0){
+  if(p.q.length&&(p.q[0].left-=dt*(1+rate+.08*p.age)*h.prod*(p.c===2?1.15:1))<=0){
    const o=spawn(g,i,p.q.shift().k,h.x-65*Math.sign(h.x),h.y+27)
    if(o.k==='bot')o.ore=i*2
   }

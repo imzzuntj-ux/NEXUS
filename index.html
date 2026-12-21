@@ -20,7 +20,7 @@
  </nav>
  <button id="inputMode" class="modeToggle" type="button"></button>
  </main>
- <footer><span> NEXUS　 /　 v0.8.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
+ <footer><span> NEXUS　 /　 v0.9.0 </span><span>에메랄드 군도　 /　여명의 대륙</span></footer>
 </div>
 <section id="hud" hidden>
  <div id="stats" class="panel"></div>
@@ -46,6 +46,13 @@
   <details id="savedGroups"><summary>부대 저장·호출</summary><div id="groupSlots"></div></details>
  </div>
  <div id="detail" class="panel" hidden></div>
+ <button id="chatToggle" class="panel" hidden aria-expanded="false" aria-controls="chatPanel" title="채팅 · Enter">채팅</button>
+ <section id="chatPanel" class="panel" hidden aria-label="경기 채팅">
+  <div class="chatHead"><div role="group" aria-label="채팅 채널"><button id="chatAll" aria-pressed="false">전체</button><button id="chatTeam" aria-pressed="false">팀</button></div><button id="chatMute" aria-pressed="false" title="다른 플레이어의 메시지 숨기기">차단</button><button id="chatClose" aria-label="채팅 닫기">×</button></div>
+  <div id="chatLog" role="log" aria-live="polite" aria-relevant="additions"></div>
+  <div class="chatCompose"><input id="chatInput" type="text" maxlength="120" placeholder="메시지 입력" aria-label="채팅 메시지" autocomplete="off" enterkeyhint="send"><button id="chatSend" type="button">전송</button></div>
+  <div id="chatStatus" role="status">개인정보는 공유하지 마세요.</div>
+ </section>
 </section>
 <aside><button id="audio" title="소리 전환">♫</button><button id="full" title="전체 화면">⛶</button><button id="pause" title="메뉴" hidden>Ⅱ</button></aside>
 <div id="overlay" hidden><article id="modal"></article></div>

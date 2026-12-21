@@ -141,7 +141,7 @@ test('solar warning and impact are aligned to simulation ticks',()=>{
 })
 const duoGame=()=>S.create(1080,0,0,[0,1,2,3],true)
 test('range check rejects remote harassment without spending; own troops enable it',()=>{
- for(const [c,j] of [[0,0],[0,1],[0,4],[1,0],[1,1],[1,3],[1,4],[2,0],[2,1],[3,0],[3,1],[3,3]]){
+ for(const [c,j] of [[0,0],[0,1],[0,3],[0,4],[1,0],[1,1],[1,3],[1,4],[2,0],[2,1],[3,0],[3,1],[3,3]]){
   const g=S.create(1080,0,0,[c,1,2,3],true),p=g.p[0]
   p.lv[j]=1
   const order={k:'cast',j,x:0,y:0}
@@ -164,7 +164,7 @@ test('worker survives even max rank solar center; scouts take full damage',()=>{
  assert.equal(worker.h,8.5);assert.equal(army.h,5)
 })
 test('four new offensive effects hit on schedule and leave teammates unharmed',()=>{
- for(const [c,j,ticks,damage] of [[0,1,40,32],[1,1,20,80],[2,1,50,72],[3,3,1,45]]){
+ for(const [c,j,ticks,damage] of [[0,1,40,32],[1,1,20,80],[2,1,50,114],[3,3,1,45]]){
   const g=duoGame(),p=g.p[0]
   p.c=c;p.lv[j]=1
   const ally=S.units(g,1)[0],enemy=S.units(g,2)[0]
@@ -409,4 +409,142 @@ test('PC and touch precision selection across zoom, maps and drag directions; ad
  run('setMapOpen(false)')
  gesture({x:470,y:150},{x:400,y:150},'touch',{fast:true})
  assert.notEqual(run('JSON.stringify(cam)'),before)
+})
+
+test('balance: obelisk fires four times at at most 3 enemies, does not hit teammate',()=>{
+ const g=duoGame(),p=g.p[0]
+ p.lv[3]=1
+ const source=S.units(g,0)[0],ally=S.units(g,1)[0]
+ Object.assign(source,{x:-195,y:0,cd:100})
+ Object.assign(ally,{x:0,y:0,cd:100})
+ const targets=[...S.units(g,2),S.units(g,3)[0]]
+ for(let j=0;j<targets.length;j++)Object.assign(targets[j],{x:5+j*12,y:0,cd:100,h:500})
+ assert.equal(S.cmd(g,0,{k:'cast',j:3,x:0,y:0}),undefined)
+ assert.equal(g.zones[0].x,0);assert.equal(p.cool[3],60)
+ run(g,7);assert.equal(targets[0].h,500)
+ run(g,1);assert.equal(targets[0].h,455);assert.equal(targets[3].h,500)
+ run(g,45);assert.equal(targets[0].h,320);assert.equal(targets[1].h,320);assert.equal(targets[2].h,320)
+ assert.equal(targets[3].h,500);assert.equal(ally.h,155)
+})
+test('balance: ultimate damage, healing, guard and dragon amplification',()=>{
+ const make=c=>{
+  const g=duoGame();g.p[0].c=c;g.p[0].lv[4]=1
+  Object.assign(S.units(g,0)[0],{x:-180,y:0,cd:100})
+  return g
+ }
+ let g=make(0),a=S.units(g,1)[0],b=S.units(g,2)[0]
+ for(const o of [a,b])Object.assign(o,{x:0,y:0,cd:100})
+ assert.equal(S.cmd(g,0,{k:'cast',j:4,x:0,y:0}),undefined)
+ assert.equal(g.p[0].cool[4],140);assert.equal(g.zones[0].r,205);assert.equal(g.zones[0].d,18)
+ run(g,10);assert.ok(Math.abs(b.h-135)<.001);assert.ok(Math.abs(a.shield-14)<.001)
+ g=make(2);a=S.units(g,1)[0];Object.assign(a,{x:0,y:0,cd:100,h:60})
+ const building=S.home(g,1);Object.assign(building,{x:0,y:50,h:1000,cd:100})
+ g.p[0].cool[0]=10
+ assert.equal(S.cmd(g,0,{k:'cast',j:4,x:0,y:0}),undefined)
+ run(g,10);assert.ok(Math.abs(a.h-(60+155*.055))<.001)
+ assert.ok(Math.abs(building.h-1054)<.001);assert.equal(a.guard,.8);assert.ok(Math.abs(g.p[0].cool[0]-8)<.001)
+ g=make(3);g.p[0].lv[1]=1
+ assert.equal(S.cmd(g,0,{k:'cast',j:4}),undefined)
+ assert.equal(g.p[0].dragon,22);assert.equal(g.p[0].cool[4],145)
+ assert.equal(S.cmd(g,0,{k:'cast',j:1,x:-180,y:0}),undefined)
+ assert.equal(g.zones[1].power,1.5);assert.equal(g.zones[1].chain,10);assert.ok(Math.abs(g.zones[1].r-208.8)<.001)
+ assert.deepEqual(S.skills[1].map(s=>s.slice(1,4)),[[35,116,1],[55,126,4],[45,155,12],[65,95,10],[180,179,15]])
+})
+test('Indus passive accelerates unit production and repairs buildings after four seconds',()=>{
+ const g=S.create(1080,0,0,[2,1]),hq=S.home(g,0)
+ hq.h=1000
+ assert.equal(S.cmd(g,0,{k:'scout'}),undefined)
+ run(g,39);assert.equal(hq.h,1000)
+ run(g,1);assert.ok(Math.abs(hq.h-1003.6)<.001)
+ run(g,21);assert.ok(g.p[0].q.length===0)
+})
+test('chat: authenticated team delivery, all broadcast, spam limits, text validation, FFA restrictions',{timeout:12000},async t=>{
+ const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'0'}})
+ t.after(()=>child.kill())
+ const port=String((await once(child.stdout,'data'))[0]).trim().split(' ').at(-1)
+ const root='http://127.0.0.1:'+port
+ const post=async(action,data)=>{const r=await fetch(root+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});return {status:r.status,...await r.json()}}
+ const readers=[]
+ async function stream(q){
+  const r=await fetch(root+'/api/events?'+new URLSearchParams(q))
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+  readers.push(reader)
+  let buf=''
+  return async pred=>{
+   while(true){
+    while(buf.includes('\n\n')){
+     const j=buf.indexOf('\n\n'),msg=buf.slice(0,j);buf=buf.slice(j+2)
+     if(msg.startsWith('data: ')){const v=JSON.parse(msg.slice(6));if(pred('state',v))return v}
+     if(msg.startsWith('event: chat\ndata: ')){const v=JSON.parse(msg.slice(18));if(pred('chat',v))return v}
+    }
+    const {value,done}=await reader.read();assert.ok(!done);buf+=value
+   }
+  }
+ }
+ t.after(()=>readers.forEach(r=>r.cancel().catch(()=>{})))
+ const clients=[],reads=[]
+ for(let i=0;i<4;i++){
+  const q=await post(i?'join':'create',{c:i,count:4,duo:true,code:clients[0]?.code})
+  clients.push(q);reads.push(await stream(q))
+ }
+ await Promise.all(reads.map(read=>read((type,v)=>type==='state'&&v.p?.length===4)))
+ const send=(i,channel,text,extra={})=>post('chat',{...clients[i],channel,text,...extra})
+ assert.equal((await send(0,'team','우리 팀만', {i:3})).status,200)
+ assert.equal((await send(0,'all','연속 메세지')).status,429)
+ assert.equal((await send(1,'all','전체 확인')).status,200)
+ const bySeat=await Promise.all(reads.map(async read=>{
+  const messages=[]
+  await read((type,v)=>{if(type==='chat')messages.push(v);return type==='chat'&&v.text==='전체 확인'})
+  return messages
+ }))
+ assert.deepEqual(bySeat.map(msgs=>msgs.map(m=>m.text)),[['우리 팀만','전체 확인'],['우리 팀만','전체 확인'],['전체 확인'],['전체 확인']])
+ assert.equal(bySeat[0][0].i,0)
+ assert.equal((await send(2,'invalid','test')).status,400)
+ assert.equal((await send(2,'all',' ')).status,400)
+ assert.equal((await send(2,'all','a'.repeat(121))).status,400)
+ assert.equal((await send(2,'all','https://example.com')).status,400)
+ assert.equal((await send(2,'all','010-1234-5678')).status,400)
+ assert.equal((await send(2,'all','test',{token:'bad'})).status,403)
+ assert.equal((await send(2,'all','<b>안녕하세요</b>')).status,200)
+ const a=await post('create',{c:0,count:2,duo:false})
+ assert.equal((await post('chat',{...a,channel:'all',text:'대기 중'})).status,400)
+ const b=await post('join',{c:1,code:a.code})
+ const [ar,br]=await Promise.all([stream(a),stream(b)])
+ await Promise.all([ar,br].map(r=>r((type,v)=>type==='state'&&v.p?.length===2)))
+ assert.equal((await post('chat',{...a,channel:'team',text:'팀'})).status,400)
+ assert.equal((await post('chat',{...a,channel:'all',text:'1대1'})).status,200)
+ const msgs=await Promise.all([ar,br].map(r=>r((type,v)=>type==='chat')))
+ assert.ok(msgs.every(m=>m.text==='1대1'))
+})
+
+test('chat UI: closed by default, team channel, unread, mute, keyboard isolation and reset',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),noop=()=>{}
+ const els=new Map(),ctx2d=new Proxy({}, {get:()=>noop,set:()=>true})
+ function element(){return {style:{setProperty:noop},classList:{toggle:noop},setAttribute:noop,getContext:()=>ctx2d,append:noop,animate:noop,remove:noop,focus:noop,blur:noop,hidden:true}}
+ const get=id=>{if(!els.has(id))els.set(id,element());return els.get(id)}
+ const globals={Sim:S,Art:{Y:.63,icon:noop},document:{getElementById:get,body:element(),addEventListener:noop,createElement:element},
+ navigator:{userAgent:'Android'},matchMedia:()=>({matches:true,addEventListener:noop}),innerWidth:844,innerHeight:390,
+ performance:{now:()=>0},localStorage:{getItem:()=>null,setItem:noop},requestAnimationFrame:noop,setInterval:noop,setTimeout:()=>0,clearTimeout:noop,console}
+ const sandbox=vm.createContext(globals),run=x=>vm.runInContext(x,sandbox)
+ run(fs.readFileSync('game.js','utf8'))
+ run('g=S.create(1080,0,0,[0,1,2,3],true);home=false;online=true;resetChat()')
+ assert.equal(get('chatPanel').hidden,true);assert.equal(get('chatToggle').hidden,false)
+ assert.equal(run('chatChannel'),'team')
+ run('receiveChat({i:1,channel:"team",text:"중앙으로"});receiveChat({i:2,channel:"team",text:"invalid"})')
+ assert.equal(run('chatUnread.team'),1)
+ assert.match(get('chatToggle').textContent,/1/)
+ globals.onkeydown({key:'Enter',preventDefault:noop})
+ assert.equal(get('chatPanel').hidden,false);assert.equal(run('chatUnread.team'),0)
+ globals.onkeydown({key:'w',target:{closest:()=>true},preventDefault:noop})
+ assert.equal(run('keys.w'),undefined)
+ get('chatMute').onclick()
+ run('receiveChat({i:1,channel:"team",text:"ignored"})')
+ assert.equal(run('chatBuffer.team.length'),0)
+ globals.onkeydown({key:'Escape',preventDefault:noop})
+ assert.equal(get('chatPanel').hidden,true)
+ globals.onkeydown({key:'Enter',shiftKey:true,preventDefault:noop})
+ assert.equal(run('chatChannel'),'all')
+ run('resetChat(false)')
+ assert.equal(get('chatToggle').hidden,true)
+ assert.equal(run('chatMuted'),false)
 })

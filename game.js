@@ -128,12 +128,13 @@ function guide(){
  modal('플레이 가이드',`<p><b>첫 명령</b><br>${touchMode?'일꾼은 자동으로 골드를 모읍니다. 전투 부대 버튼으로 병력을 선택하고 거점을 탭하세요. 건설에서 생산소를 건설하고 생산 메뉴에서 광선병을 생산하세요.':'일꾼은 자동으로 골드를 모읍니다. F로 전투 부대를 선택해 미니맵 거점을 우클릭하세요. 병력을 보내고 B로 생산소를 건설한 뒤 P에서 광선병을 생산해 보세요.'}</p>
  <p><b>능력과 진화</b><br>첫 포인트로 원하는 스킬 위의 +를 누르세요. 1 2 3 4 또는 궁극기 X를 누르거나 아이콘을 선택하고 전장을 클릭해 사용합니다. 공격은 내 본부 또는 전투 병력에서 220 이내에만 가능합니다. 빨간 원은 시전 불가입니다. 일꾼은 스킬 피해를 55% 덜 받습니다. ${touchMode?'취소 버튼으로 조준을 해제합니다.':'우클릭은 취소입니다.'} 145 경험치마다 포인트가 생깁니다. 게이지가 차면 진화 버튼을 누르세요. 제국 시대부터 궁극기가 열립니다.</p>
  <p><b>조작</b><br>${controls}</p>
+ <p><b>온라인 채팅</b><br>채팅 버튼을 눌러 전체 또는 팀 채팅을 선택하세요. PC는 Enter로 채팅을 열고 Shift+Enter로 전체 채팅을 선택할 수 있습니다. 팀 채팅은 2대2에서만 사용할 수 있습니다.</p>
  <p><b>승리</b><br>상대 본부를 모두 파괴하거나 마지막 6분 동안 중앙 코어를 단독 점령해 90초를 누적하세요. 중립 거점 점령에는 6.5초가 필요합니다. 외곽 거점은 골드를 줍니다. 18분 후에는 동기화 시간, 경험치 순으로 승자를 정합니다. 2대2는 팀 단위로 점령하고 거점 수입을 공유합니다. 우리 팀 본부가 하나라도 남으면 계속 싸울 수 있습니다.</p><button id="back">돌아가기</button>`,'guide')
  $('back').onclick=home?closeModal:pause
 }
 $('guide').onclick=guide
 function result(){
- endShown=true
+ endShown=true;closeChat();$('chatToggle').hidden=true
  const w=g.end.w,won=w>=0&&S.allied(g,w,me)
  modal(w<0?'무승부':won?'승리':'패배',(w>=0?'<b>'+(g.duo?teamLabel(w):S.names[w]+' · '+S.civs[g.p[w].c][0])+' 승리</b>':'')+'<p>'+g.end.why+' · '+clock(g.t)+'</p>'+g.p.map((p,i)=>'<p style="color:'+colors[S.palette(g,i)]+'">'+playerName(i)+'　'+S.civs[p.c][0]+'　'+S.ages[p.age]+'　'+Math.floor(p.xp)+' XP　'+Math.floor(p.core)+'초</p>').join('')+'<button id="exit">메인으로</button>','result')
  $('exit').onclick=menu;soundFx(won?950:160,.7)
@@ -165,7 +166,7 @@ $('evolve').onclick=()=>send({k:'age'})
 function describe(j){
  const p=mine(),s=S.skills[p.c][j],l=p.lv[j],cap=S.maxRank(p,j)
  const status=!cap?'제국 시대 필요':l===cap?(l===(j===4?2:3)?'최대 레벨':'다음 시대에 강화'):(l?'강화 가능':'해금 가능')
- return '<b>'+hot[j].toUpperCase()+'　'+s[0]+'</b>　Lv.'+l+' / '+(j===4?2:3)+'<br>'+s[4]+(l>1?' · '+([6,11,18].includes(5*p.c+j)?'피해·지속':[1,3,8,13,17,19].includes(5*p.c+j)?'지속':'효과')+' ×'+(1+.25*(l-1)):'')+'<br>⚡ '+S.costs[j]+'　·　'+(l?S.cd(p,j):s[1]).toFixed(1)+'초　·　'+status+
+ return '<b>'+hot[j].toUpperCase()+'　'+s[0]+'</b>　Lv.'+l+' / '+(j===4?2:3)+'<br>'+s[4]+(l>1?' · '+([6,11,18].includes(5*p.c+j)?'피해·지속':[13,17].includes(5*p.c+j)?'회복·보호막 및 지속':[1,8,19].includes(5*p.c+j)?'지속':'효과')+' ×'+(1+.25*(l-1)):'')+'<br>⚡ '+S.costs[j]+'　·　'+(l?S.cd(p,j):s[1]).toFixed(1)+'초　·　'+status+
  (S.restricted(p,j)?'<br>사거리 '+S.castRange+' · 내 본부 또는 전투 병력 기준':'')+
  (l&&l<(j===4?2:3)?'<br>다음 레벨　효과 또는 지속 +25%p · 기본 대기 −10%p':'')
 }
@@ -184,7 +185,7 @@ function use(j){
  if(p.cool[j]>0||p.e<S.costs[j])return toast('재사용 대기 또는 에너지 부족')
  const same=aim===j;cancel()
  if(same)return
- if(p.c===0&&j===3||p.c===3&&j===4){send({k:'cast',j});return}
+ if(p.c===3&&j===4){send({k:'cast',j});return}
  aim=j;pointer={x:innerWidth/2,y:innerHeight/2};toast(S.restricted(p,j)?'사거리 '+S.castRange+' · 본부나 병력 주변 '+(touchMode?'탭':'클릭'):'대상 위치 '+(touchMode?'탭 · 취소 버튼으로 해제':'클릭 · 우클릭 취소'))
 }
 function skillBar(){
@@ -248,12 +249,12 @@ function refresh(){
 function start(state,i,net){
  previous=null;snapshotAt=performance.now();played.clear();closeModal();home=false;online=net;squads={};g=state;me=i;rate=1;acc=0;zoom=1;endShown=false;build='';revision=''
  $('home').hidden=true;$('hud').hidden=false;$('pause').hidden=false
- visualUnits=null;abortInput();setMapOrder(false);setAdd(false);setMapOpen(false);setStatusOpen(false);document.body.classList.toggle('in-game',true);compact=touchMode;size();base();army();skillBar();refresh();soundFx(830,.4)
+ visualUnits=null;abortInput();setMapOrder(false);setAdd(false);setMapOpen(false);setStatusOpen(false);resetChat();document.body.classList.toggle('in-game',true);compact=touchMode;size();base();army();skillBar();refresh();soundFx(830,.4)
  toast((g.duo?teamLabel(me)+' · 아군 '+S.civs[g.p[me^1].c][0]+'　':'')+(touchMode?'탭 명령 · 드래그 이동 · 꾹 누른 뒤 드래그 선택':'WASD 이동 · 휠 확대/축소 · F 전투 부대'))
 }
 function menu(){
  if(online||session)leave()
- abortInput();cancel();closeModal();setMapOpen(false);setStatusOpen(false);document.body.classList.toggle('in-game',false);home=true;online=false;g=S.create();sel=[];visualUnits=null;build='';$('labels').innerHTML='';$('toast').hidden=true
+ resetChat(false);abortInput();cancel();closeModal();setMapOpen(false);setStatusOpen(false);document.body.classList.toggle('in-game',false);home=true;online=false;g=S.create();sel=[];visualUnits=null;build='';$('labels').innerHTML='';$('toast').hidden=true
  $('home').hidden=false;$('hud').hidden=true;$('pause').hidden=true;size()
 }
 function pause(){
@@ -626,6 +627,8 @@ setMapOrder(false);setAdd(false)
 const keyOf=e=>e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase()
 onkeydown=e=>{
  const k=keyOf(e)
+ if(e.isComposing||e.keyCode===229)return
+ if(k==='escape'&&!$('chatPanel').hidden){closeChat();e.preventDefault();return}
  if(k==='escape'){
   if(screenName==='result')return
   if(screenName==='waiting'||screenName==='lobby')return menu()
@@ -633,7 +636,9 @@ onkeydown=e=>{
   if(build||aim>=0||tab>=0||groupOpen||mapOrder||!$('detail').hidden){abortInput();return cancel()}
   return pause()
  }
+ if(e.target?.closest?.('input,textarea,select,[contenteditable=true]'))return
  if(home||screenName||g.end)return
+ if(k==='enter'&&online){e.preventDefault();if(!e.repeat)openChat(e.shiftKey?'all':g.duo?'team':'all',true);return}
  if(e.metaKey||e.altKey||e.ctrlKey&&!/^[1-9x]$/.test(k))return
  if(k===' '){e.preventDefault();base()}
  keys[k]=1
@@ -657,7 +662,7 @@ onkeydown=e=>{
 }
 onkeyup=e=>keys[keyOf(e)]=0
 onmousemove=e=>{
- if(touchMode||touches.size){edgeX=edgeY=0;return}
+ if(touchMode||touches.size||document.activeElement===$('chatInput')){edgeX=edgeY=0;return}
  edgeX=e.clientX<7?-1:e.clientX>innerWidth-7?1:0
  edgeY=e.clientY<7?-1:e.clientY>innerHeight-7?1:0
 }
@@ -666,6 +671,81 @@ onblur=()=>{edgeX=edgeY=0;keys={};abortInput();if(!home&&!online&&!screenName)pa
 
 // Rooms use the same simulation as offline play. Only orders leave the client.
 let session=null,stream=null
+let chatChannel='all',chatBuffer={all:[],team:[]},chatUnread={all:0,team:0},chatMuted=false,chatSending=false
+function refreshChatBadge(){
+ const count=chatUnread.all+chatUnread.team
+ $('chatToggle').textContent='채팅'+(count?' '+Math.min(count,99):'')
+ $('chatAll').textContent='전체'+(chatUnread.all?' '+Math.min(chatUnread.all,99):'')
+ $('chatTeam').textContent='팀'+(chatUnread.team?' '+Math.min(chatUnread.team,99):'')
+ $('chatAll').setAttribute('aria-pressed',String(chatChannel==='all'))
+ $('chatTeam').setAttribute('aria-pressed',String(chatChannel==='team'))
+}
+function closeChat(){
+ $('chatInput').blur?.();$('chatPanel').hidden=true
+ $('chatToggle').setAttribute('aria-expanded','false')
+}
+function resetChat(visible=online){
+ closeChat();chatBuffer={all:[],team:[]};chatUnread={all:0,team:0}
+ chatChannel=g.duo?'team':'all';chatMuted=false;chatSending=false
+ $('chatToggle').hidden=!visible;$('chatTeam').hidden=!g.duo
+ $('chatInput').value='';$('chatStatus').textContent='개인정보는 공유하지 마세요.'
+ $('chatMute').setAttribute('aria-pressed','false');$('chatMute').textContent='차단'
+ $('chatSend').disabled=false;$('chatLog').textContent=''
+ refreshChatBadge()
+}
+function renderChat(){
+ const log=$('chatLog');log.textContent=''
+ const messages=chatBuffer[chatChannel]
+ if(!messages.length)log.textContent=chatMuted?'다른 플레이어의 채팅을 숨겼습니다.':chatChannel==='team'?'아군에게만 보이는 채팅입니다.':'모든 참가자에게 보이는 채팅입니다.'
+ for(const m of messages){
+  const row=document.createElement('div'),name=document.createElement('b'),body=document.createElement('span')
+  name.textContent=(m.i===me?'나 · ':g.duo&&S.allied(g,me,m.i)?'아군 · ':'')+S.civs[g.p[m.i].c][0]+' '+(m.i+1)+'P '
+  name.style.color=colors[S.palette(g,m.i)];body.textContent=m.text
+  row.append(name,body);log.append(row)
+ }
+ log.scrollTop=log.scrollHeight
+}
+function openChat(channel=chatChannel,focus=false){
+ if(!online||home||g.end||screenName)return
+ chatChannel=channel==='team'&&g.duo?'team':'all'
+ $('chatPanel').hidden=false;$('chatToggle').setAttribute('aria-expanded','true')
+ chatUnread[chatChannel]=0;refreshChatBadge();renderChat()
+ if(focus){keys={};edgeX=edgeY=0;$('chatInput').focus?.()}
+}
+function receiveChat(m){
+ if(!g.p[m.i]||!['all','team'].includes(m.channel)||typeof m.text!=='string')return
+ if(m.channel==='team'&&(!g.duo||!S.allied(g,me,m.i)))return
+ if(chatMuted&&m.i!==me)return
+ const list=chatBuffer[m.channel];list.push(m);if(list.length>50)list.shift()
+ if(!$('chatPanel').hidden&&m.channel===chatChannel)renderChat()
+ else if(m.i!==me)chatUnread[m.channel]++
+ refreshChatBadge()
+}
+async function sendChat(){
+ if(chatSending||!session||!online||home||g.end)return
+ const input=$('chatInput'),message=input.value.trim()
+ if(!message)return
+ const current=session;chatSending=true;$('chatSend').disabled=true
+ try{
+  await request('chat',{...current,channel:chatChannel,text:message})
+  if(session===current){if(input.value.trim()===message)input.value='';$('chatStatus').textContent='개인정보는 공유하지 마세요.'}
+ }catch(e){if(session===current)$('chatStatus').textContent=e.message}
+ finally{if(session===current){chatSending=false;$('chatSend').disabled=false}}
+}
+$('chatToggle').onclick=()=>{if($('chatPanel').hidden)openChat();else closeChat()}
+$('chatClose').onclick=closeChat
+$('chatAll').onclick=()=>openChat('all')
+$('chatTeam').onclick=()=>openChat('team')
+$('chatMute').onclick=()=>{
+ chatMuted=!chatMuted
+ $('chatMute').textContent=chatMuted?'차단 해제':'차단';$('chatMute').setAttribute('aria-pressed',String(chatMuted))
+ if(chatMuted)for(const channel of ['all','team']){chatBuffer[channel]=chatBuffer[channel].filter(m=>m.i===me);chatUnread[channel]=0}
+ refreshChatBadge();renderChat()
+}
+$('chatSend').onclick=sendChat
+$('chatInput').onfocus=()=>{keys={};edgeX=edgeY=0}
+$('chatInput').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sendChat()}}
+
 async function request(action,data={}){
  const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(!r.headers.get('content-type')?.includes('application/json'))throw new Error('멀티플레이 서버가 필요합니다')
@@ -702,7 +782,8 @@ async function connect(action){
   }
   channel.onopen=()=>{clearTimeout(retry);retry=null}
   channel.addEventListener('seat',evt=>{if(channel===stream){const seat=JSON.parse(evt.data);if(Number.isInteger(seat)){data.i=seat;if(session)session.i=seat}}})
-  channel.onmessage=evt=>{
+  channel.addEventListener('chat',evt=>{if(stream===channel&&!home){try{receiveChat(JSON.parse(evt.data))}catch{}}})
+ channel.onmessage=evt=>{
    if(channel!==stream)return
    const state=JSON.parse(evt.data)
    if(state.lobby){
